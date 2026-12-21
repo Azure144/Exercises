@@ -41,7 +41,7 @@
 
     <div class="head-actions">
       <!-- 自定义液态玻璃效果 -->
-      <div class="fx-wrap" id="fxWrap">
+      <div class="fx-wrap">
         <button class="tool-btn" id="fxBtn" type="button" aria-label="自定义液态玻璃效果" aria-haspopup="dialog" aria-expanded="false" aria-controls="fxPop" title="液态玻璃效果">
           <svg class="fx-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M12 3.1c3.3 4 5.7 7 5.7 10.1a5.7 5.7 0 1 1-11.4 0c0-3.1 2.4-6.1 5.7-10.1Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
@@ -75,7 +75,7 @@
       </div>
 
       <!-- 自定义主题色 -->
-      <div class="color-wrap" id="colorWrap">
+      <div class="color-wrap">
         <button class="tool-btn" id="colorBtn" type="button" aria-label="自定义主题色" aria-haspopup="dialog" aria-expanded="false" aria-controls="colorPop" title="自定义配色">
           <span class="swatch-dot mono" id="colorDot" aria-hidden="true"></span>
         </button>
@@ -85,16 +85,16 @@
             <button class="pop-reset" id="resetColor" type="button">恢复黑白</button>
           </div>
           <div class="swatches" id="swatches" role="group" aria-label="预设颜色">
-            <button type="button" class="sw-btn" data-color="" data-name="黑白" aria-label="黑白（默认）" title="黑白"><span class="sw sw-mono"></span></button>
-            <button type="button" class="sw-btn" data-color="#3b82f6" data-name="海蓝" aria-label="海蓝" title="海蓝"><span class="sw" style="--c:#3b82f6"></span></button>
-            <button type="button" class="sw-btn" data-color="#6366f1" data-name="靛青" aria-label="靛青" title="靛青"><span class="sw" style="--c:#6366f1"></span></button>
-            <button type="button" class="sw-btn" data-color="#8b5cf6" data-name="鸢尾紫" aria-label="鸢尾紫" title="鸢尾紫"><span class="sw" style="--c:#8b5cf6"></span></button>
-            <button type="button" class="sw-btn" data-color="#ec4899" data-name="莓粉" aria-label="莓粉" title="莓粉"><span class="sw" style="--c:#ec4899"></span></button>
-            <button type="button" class="sw-btn" data-color="#ef4444" data-name="朱红" aria-label="朱红" title="朱红"><span class="sw" style="--c:#ef4444"></span></button>
-            <button type="button" class="sw-btn" data-color="#f97316" data-name="落日橙" aria-label="落日橙" title="落日橙"><span class="sw" style="--c:#f97316"></span></button>
-            <button type="button" class="sw-btn" data-color="#eab308" data-name="琥珀" aria-label="琥珀" title="琥珀"><span class="sw" style="--c:#eab308"></span></button>
-            <button type="button" class="sw-btn" data-color="#22c55e" data-name="森绿" aria-label="森绿" title="森绿"><span class="sw" style="--c:#22c55e"></span></button>
-            <button type="button" class="sw-btn" data-color="#14b8a6" data-name="松石" aria-label="松石" title="松石"><span class="sw" style="--c:#14b8a6"></span></button>
+            <button type="button" class="sw-btn" data-color="" aria-label="黑白（默认）" title="黑白"><span class="sw sw-mono"></span></button>
+            <button type="button" class="sw-btn" data-color="#3b82f6" aria-label="海蓝" title="海蓝"><span class="sw" style="--c:#3b82f6"></span></button>
+            <button type="button" class="sw-btn" data-color="#6366f1" aria-label="靛青" title="靛青"><span class="sw" style="--c:#6366f1"></span></button>
+            <button type="button" class="sw-btn" data-color="#8b5cf6" aria-label="鸢尾紫" title="鸢尾紫"><span class="sw" style="--c:#8b5cf6"></span></button>
+            <button type="button" class="sw-btn" data-color="#ec4899" aria-label="莓粉" title="莓粉"><span class="sw" style="--c:#ec4899"></span></button>
+            <button type="button" class="sw-btn" data-color="#ef4444" aria-label="朱红" title="朱红"><span class="sw" style="--c:#ef4444"></span></button>
+            <button type="button" class="sw-btn" data-color="#f97316" aria-label="落日橙" title="落日橙"><span class="sw" style="--c:#f97316"></span></button>
+            <button type="button" class="sw-btn" data-color="#eab308" aria-label="琥珀" title="琥珀"><span class="sw" style="--c:#eab308"></span></button>
+            <button type="button" class="sw-btn" data-color="#22c55e" aria-label="森绿" title="森绿"><span class="sw" style="--c:#22c55e"></span></button>
+            <button type="button" class="sw-btn" data-color="#14b8a6" aria-label="松石" title="松石"><span class="sw" style="--c:#14b8a6"></span></button>
           </div>
           <label class="custom-row" for="colorInput">
             <span class="custom-label">自定义颜色</span>
@@ -231,7 +231,7 @@
       </div>
     </div>
 
-    <div class="glass card" id="mistakeCard">
+    <div class="glass card">
       <p class="section-title">错题回顾 <span class="cnt-pill" id="mistakeCnt"></span></p>
       <div id="mistakes"></div>
     </div>

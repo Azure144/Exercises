@@ -8,7 +8,6 @@
 (function () {
   'use strict';
 
-  var R = window.QuizRegistry;
   var CFG_KEY = 'exercises.cfg.v1';
   var UI_KEY = 'exercises.ui.v1';
   var TYPE_LABEL = { single: '单选题', multiple: '多选题', judge: '判断题' };
