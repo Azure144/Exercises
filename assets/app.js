@@ -1,18 +1,20 @@
 /* ============================================================
- * 刷题小站 · 交互与动画
- * 依赖：js/registry.js（题库注册表）、banks/*.js（科目）
+ * Exercises · 交互、外观与动画
+ * 依赖：js/registry.js（题库注册表）、banks/*.js（内置科目）
  * 纯浏览器脚本，无构建、无外部依赖。
+ *
+ * 题库只能通过仓库里的 banks/*.js 添加，页面不提供在线题库编辑。
  * ============================================================ */
 (function () {
   'use strict';
 
   var R = window.QuizRegistry;
-  var KEYS = R ? R.KEYS : 'ABCDEFGH';
-  var CFG_KEY = 'quizglass.cfg.v1';
-  var STORE_KEY = 'quizglass.imported.v1';
+  var CFG_KEY = 'exercises.cfg.v1';
+  var UI_KEY = 'exercises.ui.v1';
   var TYPE_LABEL = { single: '单选题', multiple: '多选题', judge: '判断题' };
   var TYPE_ORDER = ['single', 'multiple', 'judge'];
-  var DEFAULT_ALL_ACCENT = '#5b6cf6';
+  var INK_DARK = '#0b0b0c';
+  var INK_LIGHT = '#ffffff';
 
   function $(id) { return document.getElementById(id); }
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -22,27 +24,27 @@
     });
   }
   var reduceMotion = false;
-  try { reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-
-  var state = {
-    bankId: '',
-    types: { single: true, multiple: true, judge: true },
-    order: 'random',
-    limit: 0,
-    list: [],
-    idx: 0,
-    answers: {},
-    checked: {}
-  };
-
-  function bankList() { return window.QUIZ_BANKS || []; }
+  try { reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
 
   /* ============================================================
    * 颜色工具
    * ============================================================ */
   function hexToRgb(hex) {
-    var h = String(hex).replace('#', '');
+    var h = String(hex).trim().replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
     return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  function luminance(hex) {
+    var rgb = hexToRgb(hex);
+    var lin = rgb.map(function (v) {
+      var c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+  }
+  /** 根据背景色亮度选择前景色：深色（蓝 / 紫 / 红等）用白字，明亮的黄 / 橙 / 绿等用深色字 */
+  function inkFor(hex) {
+    return luminance(hex) <= 0.3 ? INK_LIGHT : INK_DARK;
   }
   function mixHex(a, b, t) {
     var A = hexToRgb(a), B = hexToRgb(b);
@@ -51,7 +53,145 @@
   }
 
   /* ============================================================
-   * 小动画工具（Web Animations API）
+   * 外观：浅色 / 深色 + 自定义主题色
+   * ============================================================ */
+  var ui = { theme: 'light', accent: '', themeExplicit: false };
+
+  function loadUI() {
+    var saved = {};
+    try { saved = JSON.parse(localStorage.getItem(UI_KEY) || 'null') || {}; } catch (e) { saved = {}; }
+    var prefersDark = false;
+    try { prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) {}
+    if (saved.theme === 'dark' || saved.theme === 'light') {
+      ui.theme = saved.theme;
+      ui.themeExplicit = true;
+    } else {
+      ui.theme = prefersDark ? 'dark' : 'light';
+      ui.themeExplicit = false;
+    }
+    ui.accent = (typeof saved.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(saved.accent)) ? saved.accent.toLowerCase() : '';
+  }
+
+  function saveUI() {
+    try { localStorage.setItem(UI_KEY, JSON.stringify({ theme: ui.theme, accent: ui.accent || null })); } catch (e) { /* 忽略 */ }
+  }
+
+  function applyUI() {
+    var root = document.documentElement;
+    root.setAttribute('data-theme', ui.theme);
+
+    if (ui.accent) {
+      root.style.setProperty('--brand', ui.accent);
+      root.style.setProperty('--brand-ink', inkFor(ui.accent));
+      root.style.setProperty('--tint', ui.accent);
+    } else {
+      root.style.removeProperty('--brand');
+      root.style.removeProperty('--brand-ink');
+      root.style.removeProperty('--tint');
+    }
+
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', ui.theme === 'dark' ? '#09090b' : '#ececef');
+
+    var toggle = $('themeToggle');
+    if (toggle) {
+      toggle.setAttribute('aria-checked', ui.theme === 'dark' ? 'true' : 'false');
+      toggle.setAttribute('aria-label', ui.theme === 'dark' ? '切换到浅色模式' : '切换到深色模式');
+    }
+    syncColorUI();
+  }
+
+  function syncColorUI() {
+    var dot = $('colorDot');
+    if (dot) {
+      dot.classList.toggle('mono', !ui.accent);
+      dot.style.background = ui.accent ? ui.accent : '';
+    }
+    $$('#swatches .sw-btn').forEach(function (b) {
+      var on = (b.dataset.color || '').toLowerCase() === (ui.accent || '');
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var input = $('colorInput');
+    var hex = $('colorHex');
+    if (input && ui.accent) input.value = ui.accent;
+    if (hex) hex.textContent = String(ui.accent || (input && input.value) || '#3b82f6').toUpperCase();
+  }
+
+  function toggleTheme() {
+    var next = ui.theme === 'dark' ? 'light' : 'dark';
+    var apply = function () {
+      ui.theme = next;
+      ui.themeExplicit = true;
+      applyUI();
+      saveUI();
+    };
+    var toggle = $('themeToggle');
+    var canVT = !!(document.startViewTransition && !reduceMotion);
+    if (!canVT) {
+      apply();
+      pulse(toggle);
+      return;
+    }
+    // 从开关位置向外扩散的圆形揭示动画
+    var root = document.documentElement;
+    var rect = toggle ? toggle.getBoundingClientRect() : { left: window.innerWidth - 60, top: 30, width: 50, height: 40 };
+    var x = rect.left + rect.width / 2;
+    var y = rect.top + rect.height / 2;
+    var radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) + 28;
+    root.style.setProperty('--tx', x.toFixed(1) + 'px');
+    root.style.setProperty('--ty', y.toFixed(1) + 'px');
+    root.style.setProperty('--tr', radius.toFixed(1) + 'px');
+    root.classList.add('vt');
+    try {
+      var vt = document.startViewTransition(apply);
+      var done = function () { root.classList.remove('vt'); };
+      if (vt && vt.finished && vt.finished.finally) vt.finished.finally(done); else done();
+    } catch (e) {
+      root.classList.remove('vt');
+      apply();
+    }
+  }
+
+  function setAccent(hex, silent) {
+    if (hex && !/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+    ui.accent = hex ? hex.toLowerCase() : '';
+    applyUI();
+    saveUI();
+    if (!silent) {
+      var dot = $('colorDot');
+      if (dot && !reduceMotion && dot.animate) {
+        dot.animate(
+          [{ transform: 'scale(0.6) rotate(-30deg)' }, { transform: 'scale(1.15) rotate(8deg)' }, { transform: 'scale(1) rotate(0)' }],
+          { duration: 420, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+        );
+      }
+    }
+  }
+
+  function openColorPop() {
+    var pop = $('colorPop'), btn = $('colorBtn');
+    pop.classList.remove('hidden');
+    syncColorUI();
+    btn.setAttribute('aria-expanded', 'true');
+    var popIn = function () { if (!reduceMotion && pop.animate) pop.animate(
+      [{ opacity: 0, transform: 'translateY(-8px) scale(0.92)' }, { opacity: 1, transform: 'none' }],
+      { duration: 260, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+    ); };
+    popIn();
+  }
+  function closeColorPop() {
+    var pop = $('colorPop'), btn = $('colorBtn');
+    if (pop.classList.contains('hidden')) return;
+    pop.classList.add('hidden');
+    btn.setAttribute('aria-expanded', 'false');
+  }
+  function toggleColorPop() {
+    if ($('colorPop').classList.contains('hidden')) openColorPop(); else closeColorPop();
+  }
+
+  /* ============================================================
+   * 小动画工具
    * ============================================================ */
   function pulse(el) {
     if (!el || reduceMotion || !el.animate) return;
@@ -107,14 +247,27 @@
   }
 
   /* ============================================================
-   * 本地存储：配置 & 导入的科目
+   * 刷题配置（localStorage，仅保存偏好，不保存题库）
    * ============================================================ */
+  var state = {
+    bankId: '',
+    types: { single: true, multiple: true, judge: true },
+    order: 'random',
+    limit: 0,
+    list: [],
+    idx: 0,
+    answers: {},
+    checked: {}
+  };
+
+  function bankList() { return window.QUIZ_BANKS || []; }
+
   function saveCfg() {
     try {
       localStorage.setItem(CFG_KEY, JSON.stringify({
         bankId: state.bankId, types: state.types, order: state.order, limit: state.limit
       }));
-    } catch (e) { /* 隐私模式下忽略 */ }
+    } catch (e) { /* 忽略 */ }
   }
   function loadCfg() {
     try {
@@ -126,34 +279,7 @@
       }
       if (o.order === 'random' || o.order === 'order') state.order = o.order;
       if (typeof o.limit === 'number' && isFinite(o.limit) && o.limit >= 0) state.limit = Math.min(2000, Math.floor(o.limit));
-    } catch (e) { /* 忽略损坏的配置 */ }
-  }
-  function loadImported() {
-    var arr = [];
-    try { arr = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); } catch (e) { arr = []; }
-    if (!Array.isArray(arr)) return;
-    arr.forEach(function (def) {
-      try {
-        var bank = R.normalizeBank(Object.assign({}, def, { imported: true }));
-        if (bankList().some(function (b) { return b.id === bank.id; })) bank.id = uniqueId(bank.id);
-        bankList().push(bank);
-      } catch (e) {
-        if (window.console) console.warn('[已导入题库损坏，已跳过]', e.message);
-      }
-    });
-  }
-  function saveImported() {
-    var data = bankList().filter(function (b) { return b.imported; }).map(function (b) {
-      return { id: b.id, name: b.name, tag: b.tag, accent: b.accent, description: b.description, questions: b.questions };
-    });
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
-    catch (e) { toast('浏览器存储不可用，导入的题库无法保存'); }
-  }
-  function uniqueId(base) {
-    if (!bankList().some(function (b) { return b.id === base; })) return base;
-    var n = 2;
-    while (bankList().some(function (b) { return b.id === base + '-' + n; })) n++;
-    return base + '-' + n;
+    } catch (e) { /* 忽略损坏配置 */ }
   }
 
   /* ============================================================
@@ -162,11 +288,6 @@
   function activeBanks() {
     if (state.bankId === 'all') return bankList();
     return bankList().filter(function (b) { return b.id === state.bankId; });
-  }
-  function activeAccent() {
-    if (state.bankId === 'all') return DEFAULT_ALL_ACCENT;
-    var b = bankList().filter(function (x) { return x.id === state.bankId; })[0];
-    return b ? b.accent : DEFAULT_ALL_ACCENT;
   }
   function typeCounts(banks) {
     var c = { single: 0, multiple: 0, judge: 0 };
@@ -189,7 +310,6 @@
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'chip bank-chip' + (bank.mix ? ' mix' : '') + (on ? ' on' : '');
-    btn.style.setProperty('--dot', bank.accent || DEFAULT_ALL_ACCENT);
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
 
     var dot = document.createElement('span');
@@ -203,10 +323,7 @@
     cnt.textContent = bank.total + ' 题';
 
     btn.append(dot, name, cnt);
-    btn.addEventListener('click', function () {
-      selectBank(bank.id);
-      if (on) pulse(btn);
-    });
+    btn.addEventListener('click', function () { selectBank(bank.id); });
     return btn;
   }
 
@@ -220,28 +337,39 @@
       $('bankHint').textContent = '';
       return;
     }
-    $('bankHint').textContent = banks.length + ' 个科目 · 点右上角可继续添加';
+    $('bankHint').textContent = banks.length + ' 个科目';
 
     if (banks.length > 1) {
       var all = {
-        id: 'all', mix: true, name: '全部混合', accent: DEFAULT_ALL_ACCENT,
+        id: 'all', mix: true, name: '全部混合',
         total: banks.reduce(function (s, b) { return s + b.questions.length; }, 0)
       };
       box.appendChild(bankChipEl(all, state.bankId === 'all'));
     }
     banks.forEach(function (b) {
-      box.appendChild(bankChipEl({ id: b.id, name: b.name, accent: b.accent, total: b.questions.length }, state.bankId === b.id));
+      box.appendChild(bankChipEl({ id: b.id, name: b.name, total: b.questions.length }, state.bankId === b.id));
     });
   }
 
   function selectBank(id) {
-    if (state.bankId === id) return;
+    if (state.bankId === id) {
+      var onChip = $('bankChips').querySelector('.bank-chip.on');
+      pulse(onChip);
+      return;
+    }
     state.bankId = id;
     renderBankChips();
-    applyBrand();
+    updateBrandText();
     refreshTypeChips();
     updateSetupUI();
     saveCfg();
+    var chip = $('bankChips').querySelector('.bank-chip.on');
+    if (chip && !reduceMotion && chip.animate) {
+      chip.animate(
+        [{ transform: 'scale(0.94)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }],
+        { duration: 360, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+      );
+    }
   }
 
   function buildTypeChips() {
@@ -280,25 +408,22 @@
     });
   }
 
-  function applyBrand() {
-    var accent = activeAccent();
-    document.documentElement.style.setProperty('--brand', accent);
+  function updateBrandText() {
     var sub = $('brandSub');
     var banks = bankList();
-
     if (!banks.length) {
-      sub.textContent = '还没有题库，点右上角「添加科目」';
-      document.title = '刷题小站';
+      sub.textContent = '暂无题库，请在 banks/ 目录添加题库文件';
+      document.title = 'Exercises';
       return;
     }
     var act = activeBanks();
     var totalQ = act.reduce(function (s, b) { return s + b.questions.length; }, 0);
     if (state.bankId === 'all') {
       sub.innerHTML = '<b>全部混合</b> · ' + act.length + ' 个科目 · 共 ' + totalQ + ' 题';
-      document.title = '全部科目 · 刷题小站';
+      document.title = 'Exercises · 全部科目';
     } else if (act[0]) {
       sub.innerHTML = '<b>' + esc(act[0].name) + '</b> · 共 ' + act[0].questions.length + ' 题';
-      document.title = act[0].name + ' · 刷题小站';
+      document.title = 'Exercises · ' + act[0].name;
     }
   }
 
@@ -315,8 +440,7 @@
       answer: q.answer,
       note: q.note || '',
       bankId: bank.id,
-      bankName: bank.name,
-      bankAccent: bank.accent
+      bankName: bank.name
     };
   }
   function buildPool() {
@@ -343,7 +467,7 @@
     var startBtn = $('startBtn');
 
     if (!banks.length) {
-      avail.innerHTML = '<span class="micro">暂无题库：点右上角「添加科目」粘贴题目，或在 banks/ 目录放入题库文件。</span>';
+      avail.innerHTML = '<span class="micro">暂无题库：请在仓库的 banks/ 目录添加题库文件，并在 index.html 中引入。</span>';
       startBtn.disabled = true;
       lastAvailKey = '';
       return;
@@ -358,8 +482,7 @@
     if (key === lastAvailKey) return;
     lastAvailKey = key;
 
-    var parts = [];
-    parts.push('<span class="pulse-dot"></span>');
+    var parts = ['<span class="pulse-dot"></span>'];
     if (n === 0) {
       parts.push('<span>当前没有符合条件的题目，请至少选择一种有题目的题型</span>');
     } else {
@@ -406,7 +529,7 @@
       refreshTypeChips();
       updateSetupUI();
       renderBankChips();
-      applyBrand();
+      updateBrandText();
     }
     try { window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
   }
@@ -474,7 +597,7 @@
     }
     $('prevBtn').disabled = state.idx === 0;
     $('nextBtn').disabled = last;
-    // 已提交后主按钮就是「下一题 / 查看结果」，隐藏副按钮避免出现两个「下一题」
+    // 已提交后主按钮即「下一题 / 查看结果」，隐藏副按钮避免出现两个「下一题」
     $('nextBtn').style.visibility = done ? 'hidden' : '';
   }
 
@@ -494,11 +617,7 @@
       var key = document.createElement('span');
       key.className = 'key';
       key.setAttribute('aria-hidden', 'true');
-      if (item.type === 'judge') {
-        key.textContent = o.key === '正确' ? '✓' : '✗';
-      } else {
-        key.textContent = o.key;
-      }
+      key.textContent = o.key;
 
       var txt = document.createElement('span');
       txt.className = 'txt';
@@ -637,7 +756,6 @@
 
     var bankTag = $('qBankTag');
     bankTag.textContent = item.bankName;
-    bankTag.style.setProperty('--dot', item.bankAccent);
     bankTag.classList.toggle('hidden', state.bankId !== 'all');
 
     $('qId').textContent = '原题号 ' + item.id;
@@ -700,6 +818,13 @@
   /* ============================================================
    * 结果页
    * ============================================================ */
+  function cssVar(name, fallback) {
+    try {
+      var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      return v || fallback;
+    } catch (e) { return fallback; }
+  }
+
   function showResult() {
     var list = state.list;
     var done = list.filter(function (i) { return state.checked[i.uid]; });
@@ -707,16 +832,21 @@
     var wrong = done.filter(function (i) { return !isRight(i); });
     var pct = done.length ? Math.round(right.length / done.length * 100) : 0;
 
-    var accent = activeAccent();
-    var ringColor = !done.length ? '#94a3b8' : (pct >= 85 ? '#12a150' : (pct >= 60 ? accent : (pct >= 40 ? '#e08a1e' : '#e5484d')));
-    var page = $('resultPage');
-    page.style.setProperty('--ring', ringColor);
-    $('rs1').setAttribute('stop-color', mixHex(ringColor, '#ffffff', 0.34));
+    // 取当前主题的语义色（随浅色 / 深色 / 自定义主题色变化）
+    var brand = cssVar('--brand', '#111113');
+    var okColor = cssVar('--ok', '#0f9d58');
+    var warnColor = cssVar('--warn', '#c2740c');
+    var errColor = cssVar('--err', '#dc3d43');
+    var neutral = cssVar('--ink-3', '#73737d');
+    var ringColor = !done.length ? neutral : (pct >= 85 ? okColor : (pct >= 60 ? brand : (pct >= 40 ? warnColor : errColor)));
+
+    $('resultPage').style.setProperty('--ring', ringColor);
+    $('rs1').setAttribute('stop-color', mixHex(ringColor, '#ffffff', 0.32));
     $('rs2').setAttribute('stop-color', ringColor);
 
     show('resultPage');
 
-    // —— 环形进度 + 数字滚动 ——
+    // 环形进度 + 正确率数字滚动
     var C = 2 * Math.PI * 52;
     var fg = $('ringFg');
     if (fg.getAnimations) fg.getAnimations().forEach(function (a) { a.cancel(); });
@@ -734,7 +864,6 @@
       $('pct').textContent = pct + '%';
     }
 
-    // —— 概要 ——
     var sub = '共 ' + list.length + ' 题';
     if (!done.length) sub += ' · 还没有提交答案';
     else {
@@ -743,7 +872,7 @@
     }
     $('scoreSub').textContent = sub;
 
-    // —— 统计卡片（重建以重播入场动画） ——
+    // 统计卡片（重建以重播入场动画）
     var sg = $('statgrid');
     sg.innerHTML = '';
     [
@@ -764,12 +893,11 @@
       sg.appendChild(d);
     });
 
-    // —— 重练错题 ——
-    var rw = $('redoWrongBtn');
-    rw.classList.toggle('hidden', wrong.length === 0);
+    // 重练错题
+    $('redoWrongBtn').classList.toggle('hidden', wrong.length === 0);
     $('redoWrongLabel').textContent = '重练错题（' + wrong.length + '）';
 
-    // —— 错题回顾 ——
+    // 错题回顾
     var box = $('mistakes');
     box.innerHTML = '';
     $('mistakeCnt').textContent = wrong.length ? wrong.length + ' 题' : '';
@@ -795,7 +923,6 @@
         if (state.bankId === 'all') {
           var bt = document.createElement('span');
           bt.className = 'm-bank';
-          bt.style.setProperty('--dot', item.bankAccent);
           bt.textContent = item.bankName;
           q.appendChild(bt);
         }
@@ -831,276 +958,6 @@
   }
 
   /* ============================================================
-   * 科目管理：添加 / 删除 / 导出
-   * ============================================================ */
-  function addImportedBank(bank) {
-    bank.imported = true;
-    var wanted = bank.id;
-    bank.id = uniqueId(bank.id);
-    var renamed = bank.id !== wanted;
-    bankList().push(bank);
-    saveImported();
-
-    state.bankId = bank.id;
-    saveCfg();
-    show('setup');
-    renderImportedList();
-    toast('已添加「' + bank.name + '」共 ' + bank.questions.length + ' 题' + (renamed ? '（id 已改为 ' + bank.id + '）' : ''));
-  }
-
-  function deleteImported(id) {
-    var list = bankList();
-    var i = -1;
-    for (var k = 0; k < list.length; k++) if (list[k].id === id) { i = k; break; }
-    if (i < 0) return;
-    var name = list[i].name;
-    list.splice(i, 1);
-    saveImported();
-    normalizeBankSel();
-    saveCfg();
-    renderBankChips();
-    applyBrand();
-    refreshTypeChips();
-    updateSetupUI();
-    renderImportedList();
-    toast('已删除「' + name + '」');
-  }
-
-  function bankToJs(bank) {
-    var def = { id: bank.id, name: bank.name, tag: bank.tag, accent: bank.accent };
-    if (bank.description) def.description = bank.description;
-    def.questions = bank.questions.map(function (q) {
-      var o = { id: q.id, type: q.type, stem: q.stem, options: q.options, answer: q.answer };
-      if (q.note) o.note = q.note;
-      return o;
-    });
-    var body = JSON.stringify(def, null, 2).split('\n').join('\n  ');
-    return '/*!\n' +
-      ' * ' + bank.name.replace(/\*\//g, '') + ' · 题库（由刷题小站导出）\n' +
-      ' * 用法：把本文件放入 banks/ 目录，并在 index.html 的「内置科目」处加一行：\n' +
-      ' *   <script src="banks/' + bank.id + '.js"><\/script>\n' +
-      ' */\n' +
-      'registerBank(\n  ' + body + '\n);\n';
-  }
-
-  function download(filename, content, mime) {
-    var blob = new Blob([content], { type: mime || 'text/plain;charset=utf-8' });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1600);
-  }
-
-  function parseBankSource(text) {
-    var raw = String(text || '').replace(/^\uFEFF/, '').trim();
-    if (!raw) throw new Error('内容为空');
-    try { return JSON.parse(raw); } catch (e) { /* 继续尝试其他形式 */ }
-    var m = raw.match(/registerBank\s*\(\s*([\s\S]*?)\s*\)\s*;?\s*$/);
-    if (m) {
-      try { return JSON.parse(m[1]); } catch (e2) { /* 继续 */ }
-    }
-    var stripped = raw.split('\n').filter(function (l) { return !/^\s*\/\//.test(l); }).join('\n');
-    try { return JSON.parse(stripped); } catch (e3) { /* 继续 */ }
-    throw new Error('不是合法的 JSON，也没有找到 registerBank({...}) 结构');
-  }
-
-  function setMsg(id, type, text, items) {
-    var el = $(id);
-    el.className = 'msg';
-    el.innerHTML = '';
-    if (!text && !(items && items.length)) return;
-    if (text) el.appendChild(document.createTextNode(text));
-    if (items && items.length) {
-      var ul = document.createElement('ul');
-      items.forEach(function (it) {
-        var li = document.createElement('li');
-        li.textContent = (it.line ? '第 ' + it.line + ' 行：' : '') + it.msg;
-        ul.appendChild(li);
-      });
-      el.appendChild(ul);
-    }
-    el.classList.add('show');
-    if (type) el.classList.add(type);
-  }
-
-  /* ============================================================
-   * 弹窗
-   * ============================================================ */
-  var lastFocus = null;
-  var closingTimer = null;
-
-  function switchTab(tab) {
-    $$('#importTabs .tab').forEach(function (b) {
-      var on = b.dataset.tab === tab;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-selected', on ? 'true' : 'false');
-    });
-    $$('.tab-panel').forEach(function (p) { p.classList.toggle('hidden', p.dataset.panel !== tab); });
-    if (tab === 'manage') renderImportedList();
-    setMsg('textMsg', '', '');
-    setMsg('jsonMsg', '', '');
-  }
-
-  function openModal(tab) {
-    clearTimeout(closingTimer);
-    lastFocus = document.activeElement;
-    var mask = $('importModal');
-    mask.classList.remove('hidden', 'closing');
-    document.body.classList.add('no-scroll');
-    renderImportedList();
-    switchTab(tab || 'text');
-  }
-
-  function closeModal() {
-    var mask = $('importModal');
-    if (mask.classList.contains('hidden') || mask.classList.contains('closing')) return;
-    mask.classList.add('closing');
-    document.body.classList.remove('no-scroll');
-    clearTimeout(closingTimer);
-    closingTimer = setTimeout(function () {
-      mask.classList.add('hidden');
-      mask.classList.remove('closing');
-    }, 190);
-    if (lastFocus && lastFocus.focus) {
-      try { lastFocus.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
-    }
-  }
-
-  function renderImportedList() {
-    var list = bankList().filter(function (b) { return b.imported; });
-    $('importedCnt').textContent = String(list.length);
-    var box = $('importedList');
-    box.innerHTML = '';
-
-    if (!list.length) {
-      var d = document.createElement('div');
-      d.className = 'empty';
-      d.textContent = '还没有导入的科目，去「粘贴文本」添加一个吧。';
-      box.appendChild(d);
-      return;
-    }
-
-    list.forEach(function (b) {
-      var item = document.createElement('div');
-      item.className = 'imported-item';
-      item.style.setProperty('--dot', b.accent);
-      item.innerHTML = '<span class="i-dot" aria-hidden="true"></span><div class="i-main"><div class="i-name"></div><div class="i-meta"></div></div>';
-      item.querySelector('.i-name').textContent = b.name;
-      item.querySelector('.i-meta').textContent = b.questions.length + ' 题 · id: ' + b.id;
-
-      var exp = document.createElement('button');
-      exp.type = 'button';
-      exp.className = 'mini';
-      exp.textContent = '导出 .js';
-      exp.title = '下载后可放入 banks/ 目录，成为永久内置科目';
-      exp.addEventListener('click', function () {
-        download(b.id + '.js', bankToJs(b), 'text/javascript;charset=utf-8');
-        toast('已导出 ' + b.id + '.js');
-      });
-
-      var del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'mini danger';
-      del.textContent = '删除';
-      var armed = false, timer = null;
-      del.addEventListener('click', function () {
-        if (!armed) {
-          armed = true;
-          del.classList.add('armed');
-          del.textContent = '确认删除？';
-          clearTimeout(timer);
-          timer = setTimeout(function () {
-            armed = false;
-            del.classList.remove('armed');
-            del.textContent = '删除';
-          }, 2800);
-          return;
-        }
-        clearTimeout(timer);
-        deleteImported(b.id);
-      });
-
-      item.append(exp, del);
-      box.appendChild(item);
-    });
-  }
-
-  function onTextAdd() {
-    var text = $('pasteArea').value;
-    if (!text.trim()) { setMsg('textMsg', 'err', '请先粘贴题目文本'); return; }
-    var res = R.parseTextBank(text);
-    if (!res.ok) {
-      setMsg('textMsg', 'err', '还有以下问题需要修正：', res.errors);
-      return;
-    }
-    $('pasteArea').value = '';
-    setMsg('textMsg', '', '');
-    var bank = res.bank;
-    closeModal();
-    addImportedBank(bank);
-  }
-
-  function onJsonAdd() {
-    var raw = $('jsonArea').value;
-    if (!raw.trim()) { setMsg('jsonMsg', 'err', '请先粘贴 JSON，或选择一个文件'); return; }
-    var data;
-    try { data = parseBankSource(raw); }
-    catch (e) { setMsg('jsonMsg', 'err', '解析失败：' + e.message); return; }
-
-    var typedName = $('jsonName').value.trim();
-    var def;
-    if (Array.isArray(data)) {
-      def = { name: typedName || '导入科目', questions: data };
-    } else if (data && typeof data === 'object') {
-      def = Object.assign({}, data);
-      if (!def.name && typedName) def.name = typedName;
-    } else {
-      setMsg('jsonMsg', 'err', 'JSON 顶层应为题库对象或题目数组');
-      return;
-    }
-
-    var bank;
-    try { bank = R.normalizeBank(def); }
-    catch (e) { setMsg('jsonMsg', 'err', '题库校验失败：' + e.message); return; }
-
-    $('jsonArea').value = '';
-    $('jsonName').value = '';
-    setMsg('jsonMsg', '', '');
-    closeModal();
-    addImportedBank(bank);
-  }
-
-  /* ============================================================
-   * 示例文本
-   * ============================================================ */
-  var SAMPLE_TEXT = [
-    '# 科目：初级会计实务（示例）',
-    '',
-    '1. [单选] 企业收到投资者投入的货币资金并存入银行，应贷记的会计科目是（ ）。',
-    'A. 银行存款',
-    'B. 实收资本',
-    'C. 资本公积',
-    'D. 主营业务收入',
-    '答案：B',
-    '解析：借记“银行存款”，贷记“实收资本”（股份有限公司贷记“股本”）。',
-    '',
-    '2. [多选] 下列各项中，属于会计基本假设的有（ ）。',
-    'A. 会计主体',
-    'B. 持续经营',
-    'C. 会计分期',
-    'D. 货币计量',
-    '答案：ABCD',
-    '',
-    '3. [判断] 企业在资产负债表日应当对应收款项计提坏账准备。',
-    '答案：正确',
-    '解析：存在客观证据表明应收款项发生减值的，应当计提坏账准备。'
-  ].join('\n');
-
-  /* ============================================================
    * 指针高光（液态玻璃跟随效果）
    * ============================================================ */
   function bindSheen() {
@@ -1116,16 +973,71 @@
   }
 
   /* ============================================================
+   * 外观控件事件
+   * ============================================================ */
+  function bindThemeUI() {
+    $('themeToggle').addEventListener('click', toggleTheme);
+    $('colorBtn').addEventListener('click', function (e) {
+      e.stopPropagation();
+      toggleColorPop();
+    });
+    // 点击弹层内部不关闭；点击外部关闭
+    $('colorPop').addEventListener('click', function (e) { e.stopPropagation(); });
+    document.addEventListener('click', function () { closeColorPop(); });
+
+    $$('#swatches .sw-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        setAccent(b.dataset.color || '');
+        pulse(b);
+      });
+    });
+
+    $('colorInput').addEventListener('input', function () {
+      var v = this.value.toLowerCase();
+      setAccent(v, true);
+      var hex = $('colorHex');
+      if (hex) hex.textContent = v.toUpperCase();
+    });
+    $('colorInput').addEventListener('change', function () {
+      var v = this.value.toLowerCase();
+      setAccent(v);
+      toast('主题色已设为 ' + v.toUpperCase());
+    });
+
+    $('resetColor').addEventListener('click', function () {
+      if (!ui.accent) { closeColorPop(); return; }
+      setAccent('');
+      toast('已恢复黑白配色');
+    });
+
+    // 首次未手动选择过主题时，跟随系统深浅色变化
+    try {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      var onScheme = function (e) {
+        if (ui.themeExplicit) return;
+        ui.theme = e.matches ? 'dark' : 'light';
+        applyUI();
+      };
+      if (mq.addEventListener) mq.addEventListener('change', onScheme);
+      else if (mq.addListener) mq.addListener(onScheme);
+    } catch (e) { /* ignore */ }
+  }
+
+  /* ============================================================
    * 键盘操作
    * 刷题页：A-D / 1-8 选择，Enter 提交 / 下一题，← → 切题，Esc 返回
    * ============================================================ */
   function onKeyDown(e) {
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
 
-    var mask = $('importModal');
-    if (!mask.classList.contains('hidden')) {
-      if (e.key === 'Escape') { e.preventDefault(); closeModal(); }
-      return;
+    if (e.key === 'Escape') {
+      var pop = $('colorPop');
+      if (pop && !pop.classList.contains('hidden')) {
+        e.preventDefault();
+        closeColorPop();
+        $('colorBtn').focus();
+        return;
+      }
     }
 
     var tgt = e.target;
@@ -1236,54 +1148,21 @@
       startQuiz(wrong);
     });
 
-    // 弹窗
-    $('openImport').addEventListener('click', function () { openModal('text'); });
-    $('closeModal').addEventListener('click', closeModal);
-    $('cancelTextBtn').addEventListener('click', closeModal);
-    $('cancelJsonBtn').addEventListener('click', closeModal);
-    $('manageDoneBtn').addEventListener('click', closeModal);
-    $('importModal').addEventListener('click', function (e) { if (e.target === $('importModal')) closeModal(); });
-    $$('#importTabs .tab').forEach(function (b) {
-      b.addEventListener('click', function () { switchTab(b.dataset.tab); });
-    });
-
-    $('fillSampleBtn').addEventListener('click', function () {
-      $('pasteArea').value = SAMPLE_TEXT;
-      setMsg('textMsg', '', '');
-      try { $('pasteArea').focus(); $('pasteArea').scrollTop = 0; } catch (e) {}
-      pulse($('fillSampleBtn'));
-    });
-    $('addTextBtn').addEventListener('click', onTextAdd);
-
-    $('addJsonBtn').addEventListener('click', onJsonAdd);
-    $('jsonFile').addEventListener('change', function () {
-      var f = this.files && this.files[0];
-      if (!f) return;
-      var self = this;
-      var reader = new FileReader();
-      reader.onload = function () {
-        $('jsonArea').value = String(reader.result || '');
-        setMsg('jsonMsg', 'ok', '已读取文件：' + f.name + '，点击「解析并添加」完成导入');
-      };
-      reader.onerror = function () { setMsg('jsonMsg', 'err', '文件读取失败，请重试'); };
-      reader.readAsText(f);
-      self.value = '';
-    });
-
     document.addEventListener('keydown', onKeyDown);
   }
 
   function init() {
+    loadUI();
+    applyUI();
     loadCfg();
-    loadImported();
     buildTypeChips();
     renderBankChips();
-    applyBrand();
+    updateBrandText();
     refreshTypeChips();
     syncSetupControls();
     updateSetupUI();
-    renderImportedList();
     bindEvents();
+    bindThemeUI();
     bindSheen();
     show('setup');
 

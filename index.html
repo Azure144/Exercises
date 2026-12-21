@@ -3,16 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="color-scheme" content="light">
-<meta name="theme-color" content="#eef3fd">
-<meta name="description" content="刷题小站：多科目、纯静态的本地刷题工具，支持单选、多选、判断，可快速添加自己的题库。">
-<title>刷题小站</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%232f6bff'/%3E%3Cpath d='M32 12c9 11 15 19 15 27a15 15 0 0 1-30 0c0-8 6-16 15-27Z' fill='%23fff'/%3E%3Cpath d='M25 39l5 5 9-10' fill='none' stroke='%232f6bff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ececef">
+<meta name="description" content="Exercises：多科目、纯静态的本地刷题工具，支持单选、多选、判断，黑白配色与浅色 / 深色主题，可自定义主题色。">
+<title>Exercises</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23111113'/%3E%3Cpath d='M32 12c9 11 15 19 15 27a15 15 0 0 1-30 0c0-8 6-16 15-27Z' fill='%23fff'/%3E%3Cpath d='M25 39l5 5 9-10' fill='none' stroke='%23111113' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script src="assets/theme-init.js"></script>
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
 
-<!-- 动态流体背景 -->
+<!-- 动态流体背景（黑白基底，随主题色轻微着色） -->
 <div class="bg" aria-hidden="true">
   <span class="blob b1"></span>
   <span class="blob b2"></span>
@@ -24,23 +25,65 @@
 </div>
 
 <div class="wrap">
-  <header class="topbar-head">
+  <header class="topbar">
     <div class="brand">
       <div class="logo" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none">
-          <path d="M12 2.6c3.6 4.4 6.2 7.7 6.2 11a6.2 6.2 0 1 1-12.4 0c0-3.3 2.6-6.6 6.2-11Z" fill="rgba(255,255,255,.95)"/>
+          <path d="M12 2.6c3.6 4.4 6.2 7.7 6.2 11a6.2 6.2 0 1 1-12.4 0c0-3.3 2.6-6.6 6.2-11Z" fill="var(--brand-ink)"/>
           <path d="M9.1 13.4l2.1 2.1 3.9-4.4" stroke="var(--brand)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </div>
       <div class="brand-text">
-        <h1>刷题小站</h1>
+        <h1>Exercises</h1>
         <p class="brand-sub" id="brandSub">题库加载中…</p>
       </div>
     </div>
-    <button class="head-btn" id="openImport" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-      添加科目
-    </button>
+
+    <div class="head-actions">
+      <!-- 自定义主题色 -->
+      <div class="color-wrap" id="colorWrap">
+        <button class="tool-btn" id="colorBtn" type="button" aria-label="自定义主题色" aria-haspopup="dialog" aria-expanded="false" aria-controls="colorPop" title="自定义配色">
+          <span class="swatch-dot mono" id="colorDot" aria-hidden="true"></span>
+        </button>
+        <div class="color-pop hidden" id="colorPop" role="dialog" aria-label="自定义主题色">
+          <div class="pop-head">
+            <span class="pop-title">主题色</span>
+            <button class="pop-reset" id="resetColor" type="button">恢复黑白</button>
+          </div>
+          <div class="swatches" id="swatches" role="group" aria-label="预设颜色">
+            <button type="button" class="sw-btn" data-color="" data-name="黑白" aria-label="黑白（默认）" title="黑白"><span class="sw sw-mono"></span></button>
+            <button type="button" class="sw-btn" data-color="#3b82f6" data-name="海蓝" aria-label="海蓝" title="海蓝"><span class="sw" style="--c:#3b82f6"></span></button>
+            <button type="button" class="sw-btn" data-color="#6366f1" data-name="靛青" aria-label="靛青" title="靛青"><span class="sw" style="--c:#6366f1"></span></button>
+            <button type="button" class="sw-btn" data-color="#8b5cf6" data-name="鸢尾紫" aria-label="鸢尾紫" title="鸢尾紫"><span class="sw" style="--c:#8b5cf6"></span></button>
+            <button type="button" class="sw-btn" data-color="#ec4899" data-name="莓粉" aria-label="莓粉" title="莓粉"><span class="sw" style="--c:#ec4899"></span></button>
+            <button type="button" class="sw-btn" data-color="#ef4444" data-name="朱红" aria-label="朱红" title="朱红"><span class="sw" style="--c:#ef4444"></span></button>
+            <button type="button" class="sw-btn" data-color="#f97316" data-name="落日橙" aria-label="落日橙" title="落日橙"><span class="sw" style="--c:#f97316"></span></button>
+            <button type="button" class="sw-btn" data-color="#eab308" data-name="琥珀" aria-label="琥珀" title="琥珀"><span class="sw" style="--c:#eab308"></span></button>
+            <button type="button" class="sw-btn" data-color="#22c55e" data-name="森绿" aria-label="森绿" title="森绿"><span class="sw" style="--c:#22c55e"></span></button>
+            <button type="button" class="sw-btn" data-color="#14b8a6" data-name="松石" aria-label="松石" title="松石"><span class="sw" style="--c:#14b8a6"></span></button>
+          </div>
+          <label class="custom-row" for="colorInput">
+            <span class="custom-label">自定义颜色</span>
+            <span class="custom-ctl">
+              <input type="color" id="colorInput" value="#3b82f6" aria-label="自定义颜色">
+              <span class="custom-hex" id="colorHex">#3B82F6</span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <!-- 浅色 / 深色切换 -->
+      <button class="theme-toggle" id="themeToggle" type="button" role="switch" aria-checked="false" aria-label="切换到深色模式" title="切换浅色 / 深色">
+        <span class="tt-track" aria-hidden="true">
+          <svg class="tt-ico tt-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></svg>
+          <svg class="tt-ico tt-moon" viewBox="0 0 24 24" fill="currentColor"><path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a.6.6 0 0 0-.8-.7A9.6 9.6 0 1 0 20.9 15.4a.6.6 0 0 0-.7-.8Z"/></svg>
+          <span class="tt-knob">
+            <svg class="tt-knob-ico k-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></svg>
+            <svg class="tt-knob-ico k-moon" viewBox="0 0 24 24" fill="currentColor"><path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a.6.6 0 0 0-.8-.7A9.6 9.6 0 1 0 20.9 15.4a.6.6 0 0 0-.7-.8Z"/></svg>
+          </span>
+        </span>
+      </button>
+    </div>
   </header>
 
   <noscript>
@@ -134,8 +177,8 @@
         <svg class="ring" viewBox="0 0 128 128" aria-hidden="true">
           <defs>
             <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop id="rs1" offset="0%" stop-color="#7aa2ff"></stop>
-              <stop id="rs2" offset="100%" stop-color="#2f6bff"></stop>
+              <stop id="rs1" offset="0%" stop-color="#55555c"></stop>
+              <stop id="rs2" offset="100%" stop-color="#111113"></stop>
             </linearGradient>
           </defs>
           <circle class="ring-bg" cx="64" cy="64" r="52"></circle>
@@ -161,112 +204,10 @@
     </div>
   </section>
 
-  <footer class="foot-hint" style="margin-top:26px">
-    刷题小站 · 纯静态 · 可部署到 Cloudflare Pages
+  <footer class="foot-hint footer">
+    Exercises · 纯静态 · 可部署到 Cloudflare Pages
     <span class="kbd-hint">快捷键：A–D 或 1–4 选择 · Enter 提交 / 下一题 · ← → 切题</span>
   </footer>
-</div>
-
-<!-- ==================== 添加科目弹窗 ==================== -->
-<div class="modal-mask hidden" id="importModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-  <div class="glass modal" id="modalBox">
-    <div class="modal-head">
-      <h2 id="modalTitle">添加科目</h2>
-      <button class="icon-btn sm" id="closeModal" type="button" aria-label="关闭">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
-    </div>
-
-    <div class="tabs" id="importTabs" role="tablist">
-      <button class="tab on" type="button" data-tab="text" role="tab">粘贴文本</button>
-      <button class="tab" type="button" data-tab="json" role="tab">导入 JSON</button>
-      <button class="tab" type="button" data-tab="manage" role="tab">已导入 <span class="cnt" id="importedCnt"></span></button>
-    </div>
-
-    <!-- 粘贴文本 -->
-    <div class="tab-panel" data-panel="text">
-      <p class="panel-tip">把题目按下面的格式粘进来，点「解析并添加」即可出现在科目列表里，保存在当前浏览器中，无需改代码。</p>
-      <textarea id="pasteArea" spellcheck="false" placeholder="# 科目：经济法基础&#10;&#10;1. [单选] 题干写在题号后面&#10;A. 选项一&#10;B. 选项二&#10;C. 选项三&#10;D. 选项四&#10;答案：A&#10;解析：可选，会显示在判定结果和错题回顾里&#10;&#10;2. [多选] 多选题&#10;A. ……&#10;B. ……&#10;答案：AB&#10;&#10;3. [判断] 判断题可以不写选项&#10;答案：正确"></textarea>
-      <div class="msg" id="textMsg"></div>
-      <details class="fmt">
-        <summary>格式说明</summary>
-        <pre># 科目：科目名称（必填）
-# 标签：简称（可选，默认取科目名前 4 个字）
-# 颜色：#2f6bff（可选，主题色）
-
-1. [单选] 题干……
-A. 选项一
-B. 选项二
-答案：A
-解析：可选，支持多行
-
-2. [多选] 题干……
-A. ……
-B. ……
-答案：AB
-
-3. [判断] 题干……（判断题可省略选项）
-答案：正确
-
-· 题号用 "1. " / "1、" 开头；题型写 [单选] [多选] [判断]，不写时会自动推断
-· 选项行用 "A. " / "A、" / "A：" 开头
-· 空行可有可无；# 开头的行会被当作注释忽略</pre>
-      </details>
-      <div class="modal-actions">
-        <button class="btn btn-ghost" id="fillSampleBtn" type="button">填入示例</button>
-        <span class="spacer"></span>
-        <button class="btn btn-ghost" id="cancelTextBtn" type="button">取消</button>
-        <button class="btn btn-primary" id="addTextBtn" type="button">解析并添加</button>
-      </div>
-    </div>
-
-    <!-- 导入 JSON -->
-    <div class="tab-panel hidden" data-panel="json">
-      <p class="panel-tip">支持单个题库对象，或直接粘贴题目数组。结构见下方说明；也可以选择本工具在「已导入」里导出的 <code>.js</code> / <code>.json</code> 文件。</p>
-      <input class="text-input" id="jsonName" type="text" placeholder="科目名称（JSON 里已写 name 时可留空）" autocomplete="off">
-      <textarea id="jsonArea" spellcheck="false" placeholder='{&#10;  "name": "经济法基础",&#10;  "tag": "经济法",&#10;  "accent": "#0ea5a4",&#10;  "questions": [&#10;    { "type": "single", "stem": "题干……", "options": ["选项一","选项二","选项三","选项四"], "answer": "A", "note": "解析" },&#10;    { "type": "judge", "stem": "判断题题干……", "answer": "正确" }&#10;  ]&#10;}'></textarea>
-      <div class="msg" id="jsonMsg"></div>
-      <details class="fmt">
-        <summary>JSON 字段说明</summary>
-        <pre>{
-  "id": "economic-law",          // 可选，只含小写字母、数字、-、_
-  "name": "经济法基础",           // 必填
-  "tag": "经济法",                // 可选
-  "accent": "#0ea5a4",           // 可选，主题色
-  "questions": [
-    {
-      "type": "single",          // single 单选 | multiple 多选 | judge 判断
-      "stem": "题干内容",
-      "options": ["选项一", "选项二", "选项三", "选项四"],
-      "answer": "A",             // 多选写 "AB"；判断写 "正确" 或 "错误"
-      "note": "解析，可选"
-    }
-  ]
-}
-· options 也可以写成 [{"key":"A","text":"选项一"}, ...]
-· 题目数组也可以直接作为顶层粘贴，此时请在上方填写科目名称</pre>
-      </details>
-      <div class="modal-actions">
-        <label class="btn btn-ghost file-btn">
-          选择文件
-          <input type="file" id="jsonFile" accept=".json,.js,.txt,application/json,text/plain">
-        </label>
-        <span class="spacer"></span>
-        <button class="btn btn-ghost" id="cancelJsonBtn" type="button">取消</button>
-        <button class="btn btn-primary" id="addJsonBtn" type="button">解析并添加</button>
-      </div>
-    </div>
-
-    <!-- 已导入管理 -->
-    <div class="tab-panel hidden" data-panel="manage">
-      <p class="panel-tip">这里是你通过页面添加、保存在浏览器里的科目。可以导出为 <code>.js</code> 题库文件放进仓库 <code>banks/</code> 目录，变成永久内置科目。</p>
-      <div class="imported-list" id="importedList"></div>
-      <div class="modal-actions">
-        <span class="spacer"></span>
-        <button class="btn btn-primary" id="manageDoneBtn" type="button">完成</button>
-      </div>
-    </div>
-  </div>
 </div>
 
 <!-- 题库注册表 -->

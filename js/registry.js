@@ -1,15 +1,15 @@
 /*!
- * 刷题小站 · 题库注册表与解析工具
+ * Exercises · 题库注册表
  * ------------------------------------------------------------
  * 纯浏览器脚本（非 ES Module），无需构建，file:// 下也能运行。
+ * 题库只能通过仓库里的 banks/*.js 添加（页面不提供在线编辑），
+ * 每个题库文件末尾调用 registerBank({...}) 完成注册。
  *
- * 一、用 JS 文件新增科目（放在 banks/ 目录，并在 index.html 引入）
+ * 题库对象格式（详见 banks/_template.js）：
  *   registerBank({
  *     id: 'financial-management',   // 唯一标识：小写字母 / 数字 / - / _
  *     name: '财务管理',              // 科目名称（必填）
  *     tag: '财管',                   // 可选：简称
- *     accent: '#3b6cf6',            // 可选：主题色（#RRGGBB）
- *     description: '一句话简介',     // 可选
  *     questions: [
  *       {
  *         id: 1,                   // 可选，缺省按顺序编号
@@ -23,22 +23,11 @@
  *       }
  *     ]
  *   });
- *
- * 二、在页面里「添加科目 → 粘贴文本」使用 parseTextBank(text) 解析的文本格式：
- *   # 科目：经济法基础
- *   # 标签：经济法
- *
- *   1. [单选] 题干……
- *   A. 选项一
- *   B. 选项二
- *   答案：A
- *   解析：可选
  */
 (function (global) {
   'use strict';
 
   var KEYS = 'ABCDEFGH';
-  var DEFAULT_ACCENT = '#3b6cf6';
   var TYPE_ALIAS = {
     single: 'single', '单选': 'single', '单选题': 'single', '单项选择题': 'single', single_choice: 'single',
     multiple: 'multiple', '多选': 'multiple', '多选题': 'multiple', '多项选择题': 'multiple', multi: 'multiple',
@@ -51,15 +40,6 @@
     if (t == null) return '';
     var raw = String(t).trim();
     return TYPE_ALIAS[raw.toLowerCase()] || TYPE_ALIAS[raw] || '';
-  }
-
-  function normAccent(v) {
-    var s = String(v == null ? '' : v).trim();
-    if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toLowerCase();
-    if (/^#[0-9a-fA-F]{3}$/.test(s)) {
-      return ('#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toLowerCase();
-    }
-    return '';
   }
 
   function hashStr(s) {
@@ -118,15 +98,11 @@
       ((opts[0].text === '正确' && opts[1].text === '错误') ||
        (opts[0].text === '错误' && opts[1].text === '正确'));
 
-    // ——— 判断题（含省略题型与选项、答案直接写 正确/错误 的简写） ———
-    if (rawType === 'judge' || (!rawType && (isJudgeOpts || !opts.length))) {
+    // ——— 判断题 ———
+    if (rawType === 'judge' || (!rawType && isJudgeOpts)) {
       if (!opts.length) opts = [{ key: '正确', text: '正确' }, { key: '错误', text: '错误' }];
       var canon = judgeCanon(raw.answer, opts);
-      if (!canon) {
-        throw new Error(opts.length === 0 && rawType !== 'judge'
-          ? where + '缺少选项 options（如果这是判断题，答案请写 正确 / 错误）'
-          : where + '的判断题答案无法识别（应为 正确 / 错误，或对应选项）');
-      }
+      if (!canon) throw new Error(where + '的判断题答案无法识别（应为 正确 / 错误，或对应选项）');
       return {
         id: normId(raw.id, index),
         type: 'judge',
@@ -212,15 +188,16 @@
       seen[q.id] = true;
     });
 
-    var accent = normAccent(def.accent) || DEFAULT_ACCENT;
+    var counts = { single: 0, multiple: 0, judge: 0 };
+    questions.forEach(function (q) { counts[q.type]++; });
+
     return {
       id: id,
       name: name,
       tag: String(def.tag == null ? '' : def.tag).trim() || name.slice(0, 4),
-      accent: accent,
       description: String(def.description == null ? '' : def.description).trim(),
-      questions: questions,
-      imported: !!def.imported
+      counts: counts,
+      questions: questions
     };
   }
 
@@ -243,134 +220,10 @@
     }
   };
 
-  // ———————————————————— 文本题库解析 ————————————————————
-  /**
-   * 解析「粘贴文本」格式的题库。
-   * 返回 { ok:true, bank } 或 { ok:false, errors:[{line,msg}] }。
-   */
-  function parseTextBank(text) {
-    var lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
-    var meta = { name: '', tag: '', accent: '' };
-    var errors = [];
-    var rawQs = [];
-    var cur = null;
-    var field = ''; // 'stem' | 'option' | 'note'
-
-    function addError(line, msg) { errors.push({ line: line, msg: msg }); }
-
-    for (var i = 0; i < lines.length; i++) {
-      var lineNo = i + 1;
-      var line = lines[i].replace(/\u3000/g, ' ').trim();
-
-      if (!line) { field = ''; continue; }
-
-      // # 元信息 / 注释
-      if (line.charAt(0) === '#') {
-        var mm = line.match(/^#\s*(?:科目名称|科目名|科目|名称|title|name)\s*[:：]\s*(.+)$/i);
-        if (mm) { meta.name = mm[1].trim(); continue; }
-        mm = line.match(/^#\s*(?:标签|简称|tag)\s*[:：]\s*(.+)$/i);
-        if (mm) { meta.tag = mm[1].trim(); continue; }
-        mm = line.match(/^#\s*(?:主题色|颜色|accent)\s*[:：]\s*(.+)$/i);
-        if (mm) { meta.accent = mm[1].trim(); continue; }
-        continue; // 其余 # 行视为注释，忽略
-      }
-
-      // 题号："1. " / "1、" / "1）" / "1．"
-      var m = line.match(/^(\d{1,4})\s*[.、．)）]\s*(.*)$/);
-      if (m) {
-        cur = { no: parseInt(m[1], 10), line: lineNo, type: '', stem: '', options: [], answer: '', note: '' };
-        rawQs.push(cur);
-        line = m[2].trim();
-        field = 'stem';
-        if (!line) continue;
-      }
-
-      if (!cur) {
-        addError(lineNo, '无法识别的行：' + line.slice(0, 22) + (line.length > 22 ? '…' : '') + '（题目需以 "1. " 这样的题号开头）');
-        continue;
-      }
-
-      // 题型标记：[单选] 【多选】 (判断)
-      m = line.match(/^[\[【(（]\s*(单项选择题?|多项选择题?|单选题?|多选题?|判断题?|单选|多选|判断)\s*[\]】)）]\s*(.*)$/);
-      if (m) {
-        cur.type = normType(m[1]);
-        field = 'stem';
-        line = m[2].trim();
-        if (!line) continue;
-      }
-
-      // 答案行
-      m = line.match(/^(?:正确答案|参考答案|答案|answer)\s*[:：]\s*(.+)$/i);
-      if (m) { cur.answer = m[1].trim(); field = ''; continue; }
-
-      // 解析行
-      m = line.match(/^(?:解析|答案解析|说明|备注|note)\s*[:：]\s*(.*)$/i);
-      if (m) { cur.note = m[1].trim(); field = 'note'; continue; }
-
-      // 选项行：A. xxx / A、xxx / A）xxx / A：xxx（解析段落里的 "A、……" 不算选项）
-      m = field === 'note' ? null : line.match(/^([A-Ha-h])\s*[.、．)）:：]\s*(.+)$/);
-      if (m) {
-        cur.options.push({ key: m[1].toUpperCase(), text: m[2].trim() });
-        field = 'option';
-        continue;
-      }
-
-      // 其余行：按当前字段续行
-      if (field === 'option' && cur.options.length) {
-        cur.options[cur.options.length - 1].text += '\n' + line;
-      } else if (field === 'note') {
-        cur.note += (cur.note ? '\n' : '') + line;
-      } else {
-        cur.stem += (cur.stem ? '\n' : '') + line;
-        field = 'stem';
-      }
-    }
-
-    if (!rawQs.length) {
-      addError(1, '没有解析到题目：每题请以 "1. [单选] 题干" 这样的题号开头');
-    }
-
-    var JUDGE_ANS_RE = /^(正确|错误|对|错|是|否|√|×|✗|✓|✕|T|F|TRUE|FALSE|Y|N|YES|NO)$/i;
-
-    rawQs.forEach(function (q) {
-      var label = '第 ' + q.no + ' 题（第 ' + q.line + ' 行）';
-      if (!q.stem) addError(q.line, label + '缺少题干');
-      if (!q.answer) addError(q.line, label + '缺少「答案：」行');
-      if (!q.options.length && q.type !== 'judge' && !(q.type === '' && JUDGE_ANS_RE.test(String(q.answer).trim()))) {
-        addError(q.line, label + '缺少选项（如 "A. 选项内容"）。如果是判断题，可以不写选项，答案写 正确 / 错误');
-      }
-    });
-
-    if (!meta.name) errors.push({ line: 0, msg: '缺少科目标题：请在文本开头加一行「# 科目：科目名称」' });
-
-    if (errors.length) return { ok: false, errors: errors.slice(0, 8), meta: meta };
-
-    var def = {
-      name: meta.name,
-      tag: meta.tag,
-      accent: meta.accent || undefined,
-      questions: rawQs.map(function (q) {
-        var out = { id: q.no, type: q.type || undefined, stem: q.stem, options: q.options, answer: q.answer };
-        if (q.note) out.note = q.note;
-        return out;
-      })
-    };
-
-    try {
-      var bank = normalizeBank(def);
-      return { ok: true, bank: bank, errors: [] };
-    } catch (err) {
-      return { ok: false, errors: [{ line: 0, msg: err.message }], meta: meta };
-    }
-  }
-
   global.QuizRegistry = {
     KEYS: KEYS,
-    DEFAULT_ACCENT: DEFAULT_ACCENT,
     normType: normType,
-    normAccent: normAccent,
     normalizeQuestion: normalizeQuestion,
-    normalizeBank: normalizeBank,
-    parseTextBank: parseTextBank
+    normalizeBank: normalizeBank
   };
 })(typeof window !== 'undefined' ? window : this);
