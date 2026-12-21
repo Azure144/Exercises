@@ -144,9 +144,19 @@
     root.style.setProperty('--tr', radius.toFixed(1) + 'px');
     root.classList.add('vt');
     try {
-      var vt = document.startViewTransition(apply);
+      var applied = false;
+      var applyOnce = function () { if (applied) return; applied = true; apply(); };
+      var vt = document.startViewTransition(applyOnce);
       var done = function () { root.classList.remove('vt'); };
-      if (vt && vt.finished && vt.finished.finally) vt.finished.finally(done); else done();
+      var noop = function () {};
+      // 页面被切到后台等情况下过渡会被浏览器中止：吞掉 Promise 拒绝，并确保主题仍被应用
+      if (vt && vt.ready && vt.ready.catch) vt.ready.catch(noop);
+      if (vt && vt.updateCallbackDone && vt.updateCallbackDone.catch) vt.updateCallbackDone.catch(noop);
+      if (vt && vt.finished && vt.finished.then) {
+        vt.finished.then(done, function () { done(); applyOnce(); });
+      } else {
+        done();
+      }
     } catch (e) {
       root.classList.remove('vt');
       apply();
