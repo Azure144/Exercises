@@ -15,6 +15,7 @@
   var TYPE_ORDER = ['single', 'multiple', 'judge'];
   var INK_DARK = '#0b0b0c';
   var INK_LIGHT = '#ffffff';
+  var GLASS_DEFAULT = { level: 65, shine: true, flow: true };
 
   function $(id) { return document.getElementById(id); }
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -55,7 +56,12 @@
   /* ============================================================
    * 外观：浅色 / 深色 + 自定义主题色
    * ============================================================ */
-  var ui = { theme: 'light', accent: '', themeExplicit: false };
+  var ui = {
+    theme: 'light',
+    accent: '',
+    themeExplicit: false,
+    glass: { level: GLASS_DEFAULT.level, shine: GLASS_DEFAULT.shine, flow: GLASS_DEFAULT.flow }
+  };
 
   function loadUI() {
     var saved = {};
@@ -70,10 +76,24 @@
       ui.themeExplicit = false;
     }
     ui.accent = (typeof saved.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(saved.accent)) ? saved.accent.toLowerCase() : '';
+    var g = (saved.glass && typeof saved.glass === 'object') ? saved.glass : {};
+    ui.glass = {
+      level: (typeof g.level === 'number' && isFinite(g.level))
+        ? Math.max(0, Math.min(100, Math.round(g.level)))
+        : GLASS_DEFAULT.level,
+      shine: g.shine !== false,
+      flow: g.flow !== false
+    };
   }
 
   function saveUI() {
-    try { localStorage.setItem(UI_KEY, JSON.stringify({ theme: ui.theme, accent: ui.accent || null })); } catch (e) { /* 忽略 */ }
+    try {
+      localStorage.setItem(UI_KEY, JSON.stringify({
+        theme: ui.theme,
+        accent: ui.accent || null,
+        glass: { level: ui.glass.level, shine: ui.glass.shine, flow: ui.glass.flow }
+      }));
+    } catch (e) { /* 忽略 */ }
   }
 
   function applyUI() {
@@ -179,7 +199,82 @@
     }
   }
 
+  /* —— 液态玻璃效果 ——
+   * 强度 level(0-100) 同时驱动：背景模糊 / 饱和度、卡片指针高光、背景流体与颗粒强度；
+   * 开关：流光高光（顶部流光 + 指针高光）、流体背景（背景色块漂移）。
+   * 参数换算与 assets/theme-init.js 保持一致。 */
+  function applyGlass() {
+    var root = document.documentElement;
+    var g = ui.glass;
+    var level = Math.max(0, Math.min(100, Math.round(g.level)));
+    root.style.setProperty('--glass-blur', (10 + level * 0.22).toFixed(1) + 'px');
+    root.style.setProperty('--glass-sat', (110 + level * 0.77).toFixed(0) + '%');
+    root.style.setProperty('--k', (0.35 + level * 0.0095).toFixed(2));
+    root.style.setProperty('--blob-k', (0.55 + level * 0.0065).toFixed(2));
+    root.style.setProperty('--rim-o', (0.4 + level * 0.006).toFixed(2));
+    root.style.setProperty('--grain-k', (0.6 + level * 0.006).toFixed(2));
+    root.classList.toggle('no-shine', !g.shine);
+    root.classList.toggle('no-flow', !g.flow);
+  }
+
+  function syncFxUI() {
+    var range = $('fxRange');
+    if (!range) return;
+    var level = ui.glass.level;
+    range.value = String(level);
+    range.style.setProperty('--fill', level + '%');
+    var val = $('fxVal');
+    if (val) val.textContent = String(level);
+    $$('.fx-preset').forEach(function (b) {
+      var on = parseInt(b.dataset.level, 10) === level;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var shine = $('fxShine'), flow = $('fxFlow');
+    if (shine) shine.setAttribute('aria-checked', ui.glass.shine ? 'true' : 'false');
+    if (flow) flow.setAttribute('aria-checked', ui.glass.flow ? 'true' : 'false');
+  }
+
+  function setGlassLevel(v) {
+    var n = Math.round(Number(v));
+    if (!isFinite(n)) return;
+    ui.glass.level = Math.max(0, Math.min(100, n));
+    applyGlass();
+    syncFxUI();
+    saveUI();
+  }
+  function setGlassSwitch(key, value) {
+    ui.glass[key] = !!value;
+    applyGlass();
+    syncFxUI();
+    saveUI();
+  }
+
+  function closeFxPop() {
+    var pop = $('fxPop'), btn = $('fxBtn');
+    if (!pop || pop.classList.contains('hidden')) return;
+    pop.classList.add('hidden');
+    btn.setAttribute('aria-expanded', 'false');
+  }
+  function openFxPop() {
+    closeColorPop();
+    var pop = $('fxPop'), btn = $('fxBtn');
+    pop.classList.remove('hidden');
+    syncFxUI();
+    btn.setAttribute('aria-expanded', 'true');
+    if (!reduceMotion && pop.animate) {
+      pop.animate(
+        [{ opacity: 0, transform: 'translateY(-8px) scale(0.92)' }, { opacity: 1, transform: 'none' }],
+        { duration: 260, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+      );
+    }
+  }
+  function toggleFxPop() {
+    if ($('fxPop').classList.contains('hidden')) openFxPop(); else closeFxPop();
+  }
+
   function openColorPop() {
+    closeFxPop();
     var pop = $('colorPop'), btn = $('colorBtn');
     pop.classList.remove('hidden');
     syncColorUI();
@@ -993,7 +1088,34 @@
     });
     // 点击弹层内部不关闭；点击外部关闭
     $('colorPop').addEventListener('click', function (e) { e.stopPropagation(); });
-    document.addEventListener('click', function () { closeColorPop(); });
+    document.addEventListener('click', function () { closeColorPop(); closeFxPop(); });
+
+    // 液态玻璃效果面板
+    $('fxBtn').addEventListener('click', function (e) {
+      e.stopPropagation();
+      toggleFxPop();
+    });
+    $('fxPop').addEventListener('click', function (e) { e.stopPropagation(); });
+    $('fxRange').addEventListener('input', function () {
+      var v = parseInt(this.value, 10);
+      setGlassLevel(isNaN(v) ? GLASS_DEFAULT.level : v);
+    });
+    $$('.fx-preset').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var lv = parseInt(b.dataset.level, 10);
+        setGlassLevel(isNaN(lv) ? GLASS_DEFAULT.level : lv);
+        pulse(b);
+      });
+    });
+    $('fxShine').addEventListener('click', function () { setGlassSwitch('shine', !ui.glass.shine); });
+    $('fxFlow').addEventListener('click', function () { setGlassSwitch('flow', !ui.glass.flow); });
+    $('fxReset').addEventListener('click', function () {
+      ui.glass = { level: GLASS_DEFAULT.level, shine: GLASS_DEFAULT.shine, flow: GLASS_DEFAULT.flow };
+      applyGlass();
+      syncFxUI();
+      saveUI();
+      toast('已恢复默认玻璃效果');
+    });
 
     $$('#swatches .sw-btn').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -1041,11 +1163,17 @@
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
 
     if (e.key === 'Escape') {
-      var pop = $('colorPop');
-      if (pop && !pop.classList.contains('hidden')) {
+      var cpop = $('colorPop'), fpop = $('fxPop');
+      if (cpop && !cpop.classList.contains('hidden')) {
         e.preventDefault();
         closeColorPop();
         $('colorBtn').focus();
+        return;
+      }
+      if (fpop && !fpop.classList.contains('hidden')) {
+        e.preventDefault();
+        closeFxPop();
+        $('fxBtn').focus();
         return;
       }
     }
@@ -1164,6 +1292,8 @@
   function init() {
     loadUI();
     applyUI();
+    applyGlass();
+    syncFxUI();
     loadCfg();
     buildTypeChips();
     renderBankChips();

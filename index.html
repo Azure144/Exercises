@@ -40,6 +40,40 @@
     </div>
 
     <div class="head-actions">
+      <!-- 自定义液态玻璃效果 -->
+      <div class="fx-wrap" id="fxWrap">
+        <button class="tool-btn" id="fxBtn" type="button" aria-label="自定义液态玻璃效果" aria-haspopup="dialog" aria-expanded="false" aria-controls="fxPop" title="液态玻璃效果">
+          <svg class="fx-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 3.1c3.3 4 5.7 7 5.7 10.1a5.7 5.7 0 1 1-11.4 0c0-3.1 2.4-6.1 5.7-10.1Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+            <path d="M9 13.6c.4 1.6 1.7 2.8 3.4 3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <div class="fx-pop hidden" id="fxPop" role="dialog" aria-label="自定义液态玻璃效果">
+          <div class="pop-head">
+            <span class="pop-title">液态玻璃</span>
+            <button class="pop-reset" id="fxReset" type="button">恢复默认</button>
+          </div>
+          <div class="fx-row">
+            <span class="fx-label">效果强度</span>
+            <span class="fx-val" id="fxVal">65</span>
+          </div>
+          <input class="fx-range" type="range" id="fxRange" min="0" max="100" step="1" value="65" aria-label="液态玻璃效果强度">
+          <div class="fx-presets" role="group" aria-label="强度预设">
+            <button type="button" class="mini fx-preset" data-level="30">轻盈</button>
+            <button type="button" class="mini fx-preset" data-level="65">标准</button>
+            <button type="button" class="mini fx-preset" data-level="100">浓郁</button>
+          </div>
+          <div class="fx-switch-row">
+            <span class="fx-label">流光高光</span>
+            <button type="button" class="switch" id="fxShine" role="switch" aria-checked="true" aria-label="流光高光"><span class="switch-knob"></span></button>
+          </div>
+          <div class="fx-switch-row">
+            <span class="fx-label">流体背景</span>
+            <button type="button" class="switch" id="fxFlow" role="switch" aria-checked="true" aria-label="流体背景"><span class="switch-knob"></span></button>
+          </div>
+        </div>
+      </div>
+
       <!-- 自定义主题色 -->
       <div class="color-wrap" id="colorWrap">
         <button class="tool-btn" id="colorBtn" type="button" aria-label="自定义主题色" aria-haspopup="dialog" aria-expanded="false" aria-controls="colorPop" title="自定义配色">
@@ -134,7 +168,6 @@
       <span>开始刷题</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
     </button>
-    <p class="foot-hint">纯本地运行 · 不联网、无追踪，题库与设置只保存在你的浏览器</p>
   </section>
 
   <!-- ==================== 刷题页 ==================== -->
@@ -205,7 +238,6 @@
   </section>
 
   <footer class="foot-hint footer">
-    Exercises · 纯静态 · 可部署到 Cloudflare Pages
     <span class="kbd-hint">快捷键：A–D 或 1–4 选择 · Enter 提交 / 下一题 · ← → 切题</span>
   </footer>
 </div>
