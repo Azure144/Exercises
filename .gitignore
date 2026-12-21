@@ -1,0 +1,18 @@
+# 系统与编辑器临时文件
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
+
+# 本项目无构建步骤；若本地临时安装了工具，避免误提交
+node_modules/
+dist/
+*.log
+.env
+.env.*
+
+# 本地预览 / 截图
+.preview/

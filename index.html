@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#eef3fd">
+<meta name="description" content="刷题小站：多科目、纯静态的本地刷题工具，支持单选、多选、判断，可快速添加自己的题库。">
+<title>刷题小站</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%232f6bff'/%3E%3Cpath d='M32 12c9 11 15 19 15 27a15 15 0 0 1-30 0c0-8 6-16 15-27Z' fill='%23fff'/%3E%3Cpath d='M25 39l5 5 9-10' fill='none' stroke='%232f6bff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<!-- 动态流体背景 -->
+<div class="bg" aria-hidden="true">
+  <span class="blob b1"></span>
+  <span class="blob b2"></span>
+  <span class="blob b3"></span>
+  <span class="blob b4"></span>
+  <span class="blob b5"></span>
+  <span class="tint"></span>
+  <span class="grain"></span>
+</div>
+
+<div class="wrap">
+  <header class="topbar-head">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M12 2.6c3.6 4.4 6.2 7.7 6.2 11a6.2 6.2 0 1 1-12.4 0c0-3.3 2.6-6.6 6.2-11Z" fill="rgba(255,255,255,.95)"/>
+          <path d="M9.1 13.4l2.1 2.1 3.9-4.4" stroke="var(--brand)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>刷题小站</h1>
+        <p class="brand-sub" id="brandSub">题库加载中…</p>
+      </div>
+    </div>
+    <button class="head-btn" id="openImport" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      添加科目
+    </button>
+  </header>
+
+  <noscript>
+    <div class="glass card">需要启用 JavaScript 才能使用刷题功能。</div>
+  </noscript>
+
+  <!-- ==================== 设置页 ==================== -->
+  <section id="setup" class="view">
+    <div class="glass card sheen">
+      <div class="field">
+        <div class="field-head">
+          <span class="label">选择科目</span>
+          <span class="micro" id="bankHint"></span>
+        </div>
+        <div class="chips" id="bankChips" role="group" aria-label="选择科目"></div>
+      </div>
+
+      <div class="field">
+        <span class="label">题型范围</span>
+        <div class="chips" id="typeChips" role="group" aria-label="选择题型"></div>
+      </div>
+
+      <div class="field two-col">
+        <div>
+          <span class="label">出题顺序</span>
+          <div class="seg" id="orderSeg" data-v="random" role="group" aria-label="出题顺序">
+            <span class="seg-thumb" aria-hidden="true"></span>
+            <button type="button" data-v="random" class="on">随机打乱</button>
+            <button type="button" data-v="order">按顺序</button>
+          </div>
+        </div>
+        <div>
+          <span class="label">本次题量 <em>0 = 全部</em></span>
+          <div class="limit-row">
+            <input type="number" id="limit" min="0" max="2000" step="5" value="0" inputmode="numeric" aria-label="本次题量">
+            <button type="button" class="mini" data-lim="10">10</button>
+            <button type="button" class="mini" data-lim="20">20</button>
+            <button type="button" class="mini" data-lim="50">50</button>
+            <button type="button" class="mini" data-lim="0">全部</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="avail" id="availHint" aria-live="polite"></div>
+    </div>
+
+    <button class="btn btn-primary btn-xl" id="startBtn" type="button">
+      <span>开始刷题</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </button>
+    <p class="foot-hint">纯本地运行 · 不联网、无追踪，题库与设置只保存在你的浏览器</p>
+  </section>
+
+  <!-- ==================== 刷题页 ==================== -->
+  <section id="quiz" class="view hidden">
+    <div class="quiz-top">
+      <button class="icon-btn" id="exitBtn" type="button" aria-label="退出本次刷题，返回设置" title="返回设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="progress" id="progress" role="progressbar" aria-label="答题进度" aria-valuemin="1" aria-valuenow="1" aria-valuemax="1"><i id="bar"></i></div>
+      <span class="counter" id="counter">1 / 1</span>
+    </div>
+
+    <div class="glass card q-card" id="qCard">
+      <div class="qmeta">
+        <span class="tag" id="qTag"></span>
+        <span class="tag ghost hidden" id="qBankTag"></span>
+        <span class="tag ghost" id="qId"></span>
+      </div>
+      <p class="stem" id="stem"></p>
+      <div class="opts" id="opts"></div>
+      <div class="result" id="result" aria-live="polite"></div>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-ghost" id="prevBtn" type="button">上一题</button>
+      <button class="btn btn-primary" id="primaryBtn" type="button" data-act="submit"><span id="primaryLabel">提交答案</span></button>
+      <button class="btn btn-ghost" id="nextBtn" type="button">下一题</button>
+    </div>
+
+    <div class="quiz-foot">
+      <button class="link-btn" id="finishBtn" type="button">结束并查看结果</button>
+      <span class="foot-count" id="answeredCount"></span>
+    </div>
+  </section>
+
+  <!-- ==================== 结果页 ==================== -->
+  <section id="resultPage" class="view hidden">
+    <div class="glass card result-card sheen">
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 128 128" aria-hidden="true">
+          <defs>
+            <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop id="rs1" offset="0%" stop-color="#7aa2ff"></stop>
+              <stop id="rs2" offset="100%" stop-color="#2f6bff"></stop>
+            </linearGradient>
+          </defs>
+          <circle class="ring-bg" cx="64" cy="64" r="52"></circle>
+          <circle class="ring-fg" id="ringFg" cx="64" cy="64" r="52"></circle>
+        </svg>
+        <div class="ring-center">
+          <div class="num" id="pct">0%</div>
+          <div class="ring-cap">正确率</div>
+        </div>
+      </div>
+      <p class="score-sub" id="scoreSub"></p>
+      <div class="statgrid" id="statgrid"></div>
+      <div class="actions">
+        <button class="btn btn-primary" id="againBtn" type="button">再刷一次</button>
+        <button class="btn btn-ghost hidden" id="redoWrongBtn" type="button"><span id="redoWrongLabel">重练错题</span></button>
+        <button class="btn btn-ghost" id="backBtn" type="button">返回设置</button>
+      </div>
+    </div>
+
+    <div class="glass card" id="mistakeCard">
+      <p class="section-title">错题回顾 <span class="cnt-pill" id="mistakeCnt"></span></p>
+      <div id="mistakes"></div>
+    </div>
+  </section>
+
+  <footer class="foot-hint" style="margin-top:26px">
+    刷题小站 · 纯静态 · 可部署到 Cloudflare Pages
+    <span class="kbd-hint">快捷键：A–D 或 1–4 选择 · Enter 提交 / 下一题 · ← → 切题</span>
+  </footer>
+</div>
+
+<!-- ==================== 添加科目弹窗 ==================== -->
+<div class="modal-mask hidden" id="importModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="glass modal" id="modalBox">
+    <div class="modal-head">
+      <h2 id="modalTitle">添加科目</h2>
+      <button class="icon-btn sm" id="closeModal" type="button" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <div class="tabs" id="importTabs" role="tablist">
+      <button class="tab on" type="button" data-tab="text" role="tab">粘贴文本</button>
+      <button class="tab" type="button" data-tab="json" role="tab">导入 JSON</button>
+      <button class="tab" type="button" data-tab="manage" role="tab">已导入 <span class="cnt" id="importedCnt"></span></button>
+    </div>
+
+    <!-- 粘贴文本 -->
+    <div class="tab-panel" data-panel="text">
+      <p class="panel-tip">把题目按下面的格式粘进来，点「解析并添加」即可出现在科目列表里，保存在当前浏览器中，无需改代码。</p>
+      <textarea id="pasteArea" spellcheck="false" placeholder="# 科目：经济法基础&#10;&#10;1. [单选] 题干写在题号后面&#10;A. 选项一&#10;B. 选项二&#10;C. 选项三&#10;D. 选项四&#10;答案：A&#10;解析：可选，会显示在判定结果和错题回顾里&#10;&#10;2. [多选] 多选题&#10;A. ……&#10;B. ……&#10;答案：AB&#10;&#10;3. [判断] 判断题可以不写选项&#10;答案：正确"></textarea>
+      <div class="msg" id="textMsg"></div>
+      <details class="fmt">
+        <summary>格式说明</summary>
+        <pre># 科目：科目名称（必填）
+# 标签：简称（可选，默认取科目名前 4 个字）
+# 颜色：#2f6bff（可选，主题色）
+
+1. [单选] 题干……
+A. 选项一
+B. 选项二
+答案：A
+解析：可选，支持多行
+
+2. [多选] 题干……
+A. ……
+B. ……
+答案：AB
+
+3. [判断] 题干……（判断题可省略选项）
+答案：正确
+
+· 题号用 "1. " / "1、" 开头；题型写 [单选] [多选] [判断]，不写时会自动推断
+· 选项行用 "A. " / "A、" / "A：" 开头
+· 空行可有可无；# 开头的行会被当作注释忽略</pre>
+      </details>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="fillSampleBtn" type="button">填入示例</button>
+        <span class="spacer"></span>
+        <button class="btn btn-ghost" id="cancelTextBtn" type="button">取消</button>
+        <button class="btn btn-primary" id="addTextBtn" type="button">解析并添加</button>
+      </div>
+    </div>
+
+    <!-- 导入 JSON -->
+    <div class="tab-panel hidden" data-panel="json">
+      <p class="panel-tip">支持单个题库对象，或直接粘贴题目数组。结构见下方说明；也可以选择本工具在「已导入」里导出的 <code>.js</code> / <code>.json</code> 文件。</p>
+      <input class="text-input" id="jsonName" type="text" placeholder="科目名称（JSON 里已写 name 时可留空）" autocomplete="off">
+      <textarea id="jsonArea" spellcheck="false" placeholder='{&#10;  "name": "经济法基础",&#10;  "tag": "经济法",&#10;  "accent": "#0ea5a4",&#10;  "questions": [&#10;    { "type": "single", "stem": "题干……", "options": ["选项一","选项二","选项三","选项四"], "answer": "A", "note": "解析" },&#10;    { "type": "judge", "stem": "判断题题干……", "answer": "正确" }&#10;  ]&#10;}'></textarea>
+      <div class="msg" id="jsonMsg"></div>
+      <details class="fmt">
+        <summary>JSON 字段说明</summary>
+        <pre>{
+  "id": "economic-law",          // 可选，只含小写字母、数字、-、_
+  "name": "经济法基础",           // 必填
+  "tag": "经济法",                // 可选
+  "accent": "#0ea5a4",           // 可选，主题色
+  "questions": [
+    {
+      "type": "single",          // single 单选 | multiple 多选 | judge 判断
+      "stem": "题干内容",
+      "options": ["选项一", "选项二", "选项三", "选项四"],
+      "answer": "A",             // 多选写 "AB"；判断写 "正确" 或 "错误"
+      "note": "解析，可选"
+    }
+  ]
+}
+· options 也可以写成 [{"key":"A","text":"选项一"}, ...]
+· 题目数组也可以直接作为顶层粘贴，此时请在上方填写科目名称</pre>
+      </details>
+      <div class="modal-actions">
+        <label class="btn btn-ghost file-btn">
+          选择文件
+          <input type="file" id="jsonFile" accept=".json,.js,.txt,application/json,text/plain">
+        </label>
+        <span class="spacer"></span>
+        <button class="btn btn-ghost" id="cancelJsonBtn" type="button">取消</button>
+        <button class="btn btn-primary" id="addJsonBtn" type="button">解析并添加</button>
+      </div>
+    </div>
+
+    <!-- 已导入管理 -->
+    <div class="tab-panel hidden" data-panel="manage">
+      <p class="panel-tip">这里是你通过页面添加、保存在浏览器里的科目。可以导出为 <code>.js</code> 题库文件放进仓库 <code>banks/</code> 目录，变成永久内置科目。</p>
+      <div class="imported-list" id="importedList"></div>
+      <div class="modal-actions">
+        <span class="spacer"></span>
+        <button class="btn btn-primary" id="manageDoneBtn" type="button">完成</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 题库注册表 -->
+<script src="js/registry.js"></script>
+<!-- 内置科目：新增科目时把题库文件放进 banks/ 目录，并在下面照样加一行 -->
+<script src="banks/financial-management.js"></script>
+<!-- 界面与交互 -->
+<script src="assets/app.js"></script>
+</body>
+</html>
