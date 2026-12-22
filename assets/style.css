@@ -824,6 +824,24 @@ input[type="number"]:focus {
 .btn-xl:hover:not(:disabled) { transform: translateY(-2px); }
 .btn-xl:active:not(:disabled) { transform: scale(0.98); }
 
+/* 计算题专区入口（位于开始刷题下方） */
+.btn-calc { width: 100%; margin-top: 12px; padding: 13px 18px; border-radius: 20px; font-size: 14.5px; gap: 9px; }
+.btn-calc .calc-ico {
+  width: 24px; height: 24px; border-radius: 8px;
+  display: grid; place-items: center;
+  font-family: var(--mono); font-size: 15px; font-weight: 800;
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  color: var(--ink);
+}
+.btn-calc .calc-cnt {
+  font-size: 12px; font-weight: 700; color: var(--ink-3);
+  padding: 2px 9px; border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.btn-calc svg { width: 16px; height: 16px; opacity: 0.6; transition: transform 0.25s var(--spring), opacity 0.2s; }
+.btn-calc:hover:not(:disabled) svg { transform: translateX(2px); opacity: 0.9; }
+
 .foot-hint { text-align: center; font-size: 12.5px; color: var(--ink-3); margin: 16px 0 0; }
 .footer { margin-top: 28px; }
 .kbd-hint { display: block; margin-top: 4px; font-size: 12px; opacity: 0.82; }
@@ -1078,6 +1096,87 @@ input[type="number"]:focus {
 .link-btn:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .foot-count { font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
+/* ---------------- 计算题专区 ---------------- */
+.calc-top { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.calc-top-text { min-width: 0; }
+.calc-title { margin: 0; font-size: 20px; font-weight: 780; color: var(--ink); letter-spacing: -0.01em; line-height: 1.3; }
+.calc-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--ink-3); line-height: 1.5; }
+.calc-list { display: flex; flex-direction: column; gap: 22px; }
+.calc-group { min-width: 0; }
+.calc-group-title { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px 4px; font-size: 15px; font-weight: 750; color: var(--ink); letter-spacing: 0.01em; }
+.calc-group-title .micro { font-weight: 500; }
+.calc-card {
+  position: relative;
+  padding: 22px 24px;
+  margin-bottom: 12px;
+  border-radius: 22px;
+  background: var(--surface);
+  border: 1px solid var(--surface-brd);
+  box-shadow: var(--shadow-soft), inset 0 1px 0 var(--sheen-border);
+}
+.calc-card:last-child { margin-bottom: 0; }
+.calc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.calc-kind {
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 24%, transparent);
+}
+.calc-no {
+  margin-left: auto; font-size: 12px; font-weight: 650; color: var(--ink-3);
+  padding: 3px 10px; border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.calc-stem { color: var(--ink); font-size: 15px; line-height: 1.8; overflow-wrap: anywhere; }
+.calc-stem p { margin: 0 0 7px; }
+.calc-stem p:last-child { margin-bottom: 0; }
+.calc-ans { margin-top: 14px; }
+.calc-ans summary {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 9px 15px; border-radius: 999px;
+  border: 1px solid var(--chip-brd); background: var(--chip-bg);
+  color: var(--ink-2); font-size: 13.5px; font-weight: 650;
+  cursor: pointer; user-select: none; list-style: none;
+  transition: transform 0.2s var(--spring), background 0.22s, color 0.22s, border-color 0.22s;
+}
+.calc-ans summary::-webkit-details-marker { display: none; }
+.calc-ans summary::before {
+  content: ""; width: 6px; height: 6px; margin-left: 2px;
+  border-right: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor;
+  transform: rotate(-45deg); opacity: 0.7;
+  transition: transform 0.25s var(--spring);
+}
+.calc-ans summary:hover { background: var(--chip-hover); color: var(--ink); }
+.calc-ans summary:active { transform: scale(0.97); }
+.calc-ans[open] summary {
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  border-color: color-mix(in srgb, var(--brand) 32%, transparent);
+  color: var(--ink);
+}
+.calc-ans[open] summary::before { transform: rotate(45deg); }
+.calc-ans .when-open { display: none; }
+.calc-ans[open] .when-closed { display: none; }
+.calc-ans[open] .when-open { display: inline; }
+.calc-solution {
+  margin-top: 12px; padding: 14px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+  border-left: 3px solid color-mix(in srgb, var(--brand) 58%, transparent);
+  color: var(--ink-2); font-size: 14px; line-height: 1.75;
+  overflow-wrap: anywhere;
+  animation: calcReveal 0.28s var(--ease) both;
+}
+@keyframes calcReveal {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+.calc-solution-title { font-size: 11.5px; font-weight: 750; letter-spacing: 0.08em; color: var(--ink-3); margin-bottom: 6px; }
+.calc-solution-body p { margin: 0 0 6px; }
+.calc-solution-body p:last-child { margin-bottom: 0; }
+.calc-foot { display: flex; justify-content: center; margin-top: 20px; }
+.calc-back-bottom { min-width: 190px; }
+
 /* ---------------- 结果页 ---------------- */
 .result-card { padding: 28px 26px 26px; text-align: center; }
 .ring-wrap { position: relative; width: 172px; height: 172px; margin: 0 auto 6px; }
@@ -1179,6 +1278,7 @@ input[type="number"]:focus {
   .wrap { max-width: 760px; padding: 22px 20px 60px; }
   .card { padding: 24px; }
   .q-card { padding: 26px 24px; }
+  .calc-card { padding: 20px; }
 }
 
 @media (max-width: 640px) {
@@ -1208,6 +1308,16 @@ input[type="number"]:focus {
   .ring-center .num { font-size: 37px; }
   .actions { gap: 8px; }
   .actions .btn { padding: 12px 8px; font-size: 14.5px; border-radius: 15px; }
+  .btn-calc { padding: 12px 16px; font-size: 14px; }
+  .calc-top { margin-bottom: 12px; gap: 10px; }
+  .calc-title { font-size: 18px; }
+  .calc-sub { font-size: 12px; }
+  .calc-list { gap: 18px; }
+  .calc-group-title { font-size: 14px; margin-bottom: 8px; }
+  .calc-card { padding: 17px 15px; border-radius: 20px; margin-bottom: 10px; }
+  .calc-stem { font-size: 14.5px; line-height: 1.74; }
+  .calc-ans summary { padding: 8px 13px; font-size: 13px; }
+  .calc-solution { padding: 12px 13px; font-size: 13.5px; line-height: 1.7; }
   .res-ans { margin-left: 0; }
   .kbd-hint { display: none; }
   .footer { margin-top: 22px; }

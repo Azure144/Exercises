@@ -25,6 +25,15 @@
  *         answer: 'A',             // 多选写 'AB'；判断写 '正确' / '错误'
  *         note: '解析（可选）'
  *       }
+ *     ],
+ *     calculations: [              // 可选：计算题 / 综合题（不参与刷题与统计，单独在「计算题」专区查看）
+ *       {
+ *         id: 1,                   // 可选，缺省按顺序编号
+ *         chapter: 'ch1',          // 可选：所属章节 id
+ *         kind: '计算题',           // 可选：计算题 / 综合题，缺省为「计算题」
+ *         stem: '题干……',
+ *         solution: '答案与解析（多为分步计算，支持换行）'
+ *       }
  *     ]
  *   });
  */
@@ -171,6 +180,22 @@
     };
   }
 
+  function normalizeCalculation(raw, index) {
+    var where = '计算题第 ' + (index + 1) + ' 题';
+    if (!raw || typeof raw !== 'object') throw new Error(where + '格式不正确');
+    var stem = String(raw.stem == null ? '' : raw.stem).trim();
+    if (!stem) throw new Error(where + '缺少题干 stem');
+    var solution = String(raw.solution == null ? '' : raw.solution).trim();
+    if (!solution) throw new Error(where + '缺少答案与解析 solution');
+    return {
+      id: normId(raw.id, index),
+      chapter: normText(raw.chapter),
+      kind: normText(raw.kind) || '计算题',
+      stem: stem,
+      solution: solution
+    };
+  }
+
   /**
    * 校验并规范化一个题库对象；不合法时抛出带中文说明的 Error。
    * 返回值可直接放进 QUIZ_BANKS 使用。
@@ -211,6 +236,20 @@
     questions.forEach(function (q) {
       if (q.chapter) addChapter(q.chapter, q.chapter);
     });
+    // 计算题（可选）：单独存放，不进入刷题题库
+    var calculations = [];
+    if (Array.isArray(def.calculations)) {
+      calculations = def.calculations.map(function (c, i) { return normalizeCalculation(c, i); });
+      calculations.forEach(function (c) {
+        if (c.chapter) addChapter(c.chapter, c.chapter);
+      });
+      var calcSeen = {};
+      var nextCalcId = calculations.reduce(function (m, c) { return Math.max(m, c.id); }, 0) + 1;
+      calculations.forEach(function (c) {
+        if (calcSeen[c.id]) c.id = nextCalcId++;
+        calcSeen[c.id] = true;
+      });
+    }
 
     // 题号去重
     var seen = {};
@@ -230,7 +269,8 @@
       description: String(def.description == null ? '' : def.description).trim(),
       chapters: chapters,
       counts: counts,
-      questions: questions
+      questions: questions,
+      calculations: calculations
     };
   }
 
@@ -257,6 +297,7 @@
     KEYS: KEYS,
     normType: normType,
     normalizeQuestion: normalizeQuestion,
+    normalizeCalculation: normalizeCalculation,
     normalizeBank: normalizeBank
   };
 })(typeof window !== 'undefined' ? window : this);
