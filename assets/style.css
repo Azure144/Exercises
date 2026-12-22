@@ -13,8 +13,8 @@
   --radius: 28px;
 
   /* 液态玻璃参数（由右上角玻璃面板 / theme-init.js 动态设置） */
-  --glass-blur: 24.3px;
-  --glass-sat: 160%;
+  --glass-blur: 18.4px;
+  --glass-sat: 156%;
   --k: 0.97;
   --blob-k: 0.97;
   --rim-o: 0.79;
@@ -185,7 +185,7 @@ button:focus-visible, input:focus-visible {
 .hidden { display: none !important; }
 
 /* 背景切换时的圆形揭示（View Transitions） */
-html.vt *, html.vt *::before, html.vt *::after { transition: none !important; }
+html.vt *, html.vt *::before, html.vt *::after { transition: none !important; animation-play-state: paused !important; }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-old(root) { z-index: 1; }
 ::view-transition-new(root) {
@@ -203,6 +203,7 @@ html.vt *, html.vt *::before, html.vt *::after { transition: none !important; }
   inset: 0;
   z-index: -2;
   overflow: hidden;
+  contain: strict;
   background: var(--bg-grad);
   pointer-events: none;
 }
@@ -271,8 +272,8 @@ html.vt *, html.vt *::before, html.vt *::after { transition: none !important; }
 .glass {
   position: relative;
   background: var(--glass-bg);
-  -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 160%));
-  backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 160%));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 18.4px)) saturate(var(--glass-sat, 156%));
+  backdrop-filter: blur(var(--glass-blur, 18.4px)) saturate(var(--glass-sat, 156%));
   border: 1px solid var(--glass-brd);
   box-shadow: var(--glass-shadow);
   border-radius: var(--radius);
@@ -285,10 +286,14 @@ html.vt *, html.vt *::before, html.vt *::after { transition: none !important; }
 .sheen::before {
   content: "";
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
+  left: 0; top: 0;
+  width: 860px; height: 860px;
+  margin: -430px 0 0 -430px;
+  border-radius: 50%;
   pointer-events: none;
-  background: radial-gradient(540px circle at var(--mx, 26%) var(--my, -14%), var(--sheen), transparent 62%);
+  background: radial-gradient(circle at center, var(--sheen) 0%, transparent 62%);
+  transform: translate3d(var(--sx, 200px), var(--sy, -120px), 0);
+  will-change: transform, opacity;
   opacity: calc(0.5 * var(--k, 1));
   transition: opacity 0.35s ease;
   z-index: 0;
@@ -296,35 +301,40 @@ html.vt *, html.vt *::before, html.vt *::after { transition: none !important; }
 .sheen:hover::before { opacity: calc(1 * var(--k, 1)); }
 html.no-shine .sheen::before { display: none; }
 .sheen > * { position: relative; z-index: 1; }
-/* 顶部镜面高光边：一道缓慢划过的流光 */
+/* 顶部镜面高光边：一条只做 transform 平移的小光带（合成层动画） */
 .card::after {
   content: "";
   position: absolute;
-  left: 6%; right: 6%; top: 0; height: 1.5px;
+  left: 0; top: 0;
+  width: 36%; height: 1.5px;
   border-radius: 99px;
-  background: linear-gradient(90deg, transparent 0%, var(--sheen-border) 18%, #ffffff 32%, var(--sheen-border) 46%, transparent 60%, transparent 100%);
-  background-size: 300% 100%;
-  background-position: 26% 0;
+  background: linear-gradient(90deg, transparent 0%, var(--sheen-border) 24%, #ffffff 50%, var(--sheen-border) 76%, transparent 100%);
   opacity: var(--rim-o, 0.8);
   pointer-events: none;
-  animation: rimSweep 10s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  transform: translate3d(-110%, 0, 0);
+  will-change: transform;
+  animation: rimSweep 11s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 @keyframes rimSweep {
-  0%, 52% { background-position: 0% 0; }
-  82%, 100% { background-position: 100% 0; }
+  0%, 55% { transform: translate3d(-110%, 0, 0); }
+  90%, 100% { transform: translate3d(300%, 0, 0); }
 }
-html.no-shine .card::after { animation: none; background-position: 26% 0; }
+html.no-shine .card::after { animation: none; transform: translate3d(105%, 0, 0); }
 html.no-flow .bg .blob { animation: none; }
 html.no-flow .bg .tint { opacity: 1; }
+/* 视图 / 题目切换期间暂停背景与装饰动画，避免与玻璃模糊叠加掉帧 */
+html.perf-busy .bg .blob,
+html.perf-busy .card::after,
+html.perf-busy .avail .pulse-dot::after { animation-play-state: paused; }
 
 /* ---------------- 布局 ---------------- */
 .wrap { max-width: 880px; margin: 0 auto; padding: 28px 24px 72px; }
-.view { animation: viewIn 0.4s var(--ease) both; }
+.view { animation: viewIn 0.22s ease both; }
 @keyframes viewIn {
-  from { opacity: 0; transform: translateY(12px) scale(0.99); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
-.card { padding: 26px; margin-bottom: 16px; }
+.card { padding: 26px; margin-bottom: 16px; contain: paint; }
 
 /* ---------------- 顶栏 ---------------- */
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
@@ -371,7 +381,7 @@ html.no-flow .bg .tint { opacity: 1; }
   padding: 16px 16px 15px;
   border-radius: 24px;
   background: var(--pop-bg);
-  -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%);
   border: 1px solid var(--glass-brd);
   box-shadow: var(--pop-shadow);
   transform-origin: top right;
@@ -454,7 +464,6 @@ html.no-flow .bg .tint { opacity: 1; }
   display: grid; place-items: center;
   border: 1px solid var(--chip-brd);
   background: var(--chip-bg);
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   box-shadow: var(--shadow-soft), inset 0 1px 0 var(--sheen-border);
   cursor: pointer;
   transition: transform 0.25s var(--spring), background 0.25s, border-color 0.25s;
@@ -481,7 +490,7 @@ html.no-flow .bg .tint { opacity: 1; }
   padding: 16px 16px 15px;
   border-radius: 24px;
   background: var(--pop-bg);
-  -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%);
   border: 1px solid var(--glass-brd);
   box-shadow: var(--pop-shadow);
   transform-origin: top right;
@@ -565,7 +574,6 @@ input[type="color"]::-moz-color-swatch { border: 1px solid rgba(128, 128, 140, 0
   border-radius: 999px;
   padding: 3px;
   cursor: pointer;
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   box-shadow: var(--shadow-soft), inset 0 1px 0 var(--sheen-border);
   transition: transform 0.22s var(--spring), background 0.25s, border-color 0.25s;
 }
@@ -614,7 +622,6 @@ input[type="color"]::-moz-color-swatch { border: 1px solid rgba(128, 128, 140, 0
   border-radius: 999px;
   border: 1px solid var(--chip-brd);
   background: var(--chip-bg);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   color: var(--ink-2);
   font-size: 14px; font-weight: 550; line-height: 1.3;
   cursor: pointer; user-select: none;
@@ -681,7 +688,6 @@ input[type="color"]::-moz-color-swatch { border: 1px solid rgba(128, 128, 140, 0
   border-radius: 999px;
   background: var(--chip-bg);
   border: 1px solid var(--chip-brd);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.07), inset 0 1px 0 var(--sheen-border);
 }
 .seg button {
@@ -751,16 +757,22 @@ input[type="number"]:focus {
   box-shadow: inset 0 1px 0 var(--sheen-border);
 }
 .avail .pulse-dot {
+  position: relative;
   flex: none; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--brand);
+}
+.avail .pulse-dot::after {
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: 50%;
   background: var(--brand);
   animation: pulseRing 2.2s ease-out infinite;
 }
 .avail b { color: var(--ink); font-weight: 750; font-variant-numeric: tabular-nums; }
 .avail .sep { color: var(--ink-3); opacity: 0.55; }
 @keyframes pulseRing {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 42%, transparent); }
-  70% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--brand) 0%, transparent); }
-  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 0%, transparent); }
+  0% { transform: scale(1); opacity: 0.5; }
+  70%, 100% { transform: scale(3.2); opacity: 0; }
 }
 
 /* ---------------- 按钮 ---------------- */
@@ -800,7 +812,6 @@ input[type="number"]:focus {
   color: var(--ink-2);
   background: var(--chip-bg);
   border: 1px solid var(--chip-brd);
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   box-shadow: var(--shadow-soft), inset 0 1px 0 var(--sheen-border);
 }
 .btn-ghost:hover:not(:disabled) { background: var(--chip-hover); color: var(--ink); transform: translateY(-1px); }
@@ -822,7 +833,6 @@ input[type="number"]:focus {
   border-radius: 50%;
   border: 1px solid var(--chip-brd);
   background: var(--chip-bg);
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   color: var(--ink-2); cursor: pointer;
   box-shadow: var(--shadow-soft), inset 0 1px 0 var(--sheen-border);
   transition: transform 0.22s var(--spring), background 0.22s, color 0.22s;
@@ -837,17 +847,13 @@ input[type="number"]:focus {
   border: 1px solid var(--track-brd);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
   overflow: hidden;
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
 .progress i {
   display: block; height: 100%; width: 0;
   border-radius: 999px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 62%, transparent), var(--brand), color-mix(in srgb, var(--brand) 62%, transparent), var(--brand));
-  background-size: 220% 100%;
-  animation: flowBg 2.8s linear infinite;
-  transition: width 0.55s var(--ease), background 0.3s ease;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 68%, transparent), var(--brand));
+  transition: width 0.42s var(--ease), background 0.3s ease;
 }
-@keyframes flowBg { from { background-position: 0% 0; } to { background-position: 220% 0; } }
 
 .counter {
   flex: none;
@@ -856,11 +862,8 @@ input[type="number"]:focus {
   padding: 6px 13px; border-radius: 999px;
   background: var(--chip-bg);
   border: 1px solid var(--chip-brd);
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   white-space: nowrap;
 }
-.counter.pop, .avail.pop { animation: popIn 0.36s var(--spring); }
-@keyframes popIn { 0% { transform: scale(0.9); } 60% { transform: scale(1.07); } 100% { transform: scale(1); } }
 
 .q-card { padding: 28px; margin-bottom: 16px; }
 .qmeta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -897,7 +900,6 @@ input[type="number"]:focus {
   border-radius: 18px;
   border: 1px solid var(--surface-brd);
   background: var(--opt-bg);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   color: var(--ink); font-size: 15px; line-height: 1.55;
   cursor: pointer; user-select: none;
   box-shadow: inset 0 1px 0 var(--sheen-border), 0 8px 16px -16px rgba(0, 0, 0, 0.4);
@@ -906,7 +908,7 @@ input[type="number"]:focus {
   animation-delay: calc(var(--i, 0) * 55ms + 60ms);
 }
 @keyframes optIn {
-  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
 .opt:hover:not(:disabled) {
@@ -971,10 +973,18 @@ input[type="number"]:focus {
   transform: scale(1.04);
 }
 .opt.correct .mark { opacity: 1; transform: scale(1); color: var(--ok); }
-.opt.picked.correct { animation: glowPulse 0.8s ease-out; }
-@keyframes glowPulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok-solid) 40%, transparent), inset 0 0 0 1px var(--ok-line); }
-  100% { box-shadow: 0 0 0 14px transparent, inset 0 0 0 1px var(--ok-line); }
+.opt::after {
+  content: "";
+  position: absolute; inset: -1px;
+  border-radius: inherit;
+  border: 2px solid var(--ok);
+  opacity: 0;
+  pointer-events: none;
+}
+.opt.picked.correct::after { animation: okRing 0.75s ease-out both; }
+@keyframes okRing {
+  0% { opacity: 0.55; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.03); }
 }
 .opt.wrong {
   border-color: var(--err-line);
@@ -997,12 +1007,6 @@ input[type="number"]:focus {
   38% { transform: translateX(5px); }
   58% { transform: translateX(-4px); }
   78% { transform: translateX(2px); }
-}
-.opt.pop { animation: optPop 0.34s var(--spring); }
-@keyframes optPop {
-  0% { transform: scale(1); }
-  45% { transform: scale(1.028); }
-  100% { transform: scale(1); }
 }
 
 /* 判定结果条 */
@@ -1054,7 +1058,7 @@ input[type="number"]:focus {
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 @keyframes riseIn {
-  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: none; }
 }
 
@@ -1155,7 +1159,6 @@ input[type="number"]:focus {
   transform: translate(-50%, 16px) scale(0.96);
   padding: 11px 20px; border-radius: 999px;
   background: var(--toast-bg);
-  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
   color: var(--toast-ink); font-size: 14px; font-weight: 600;
   box-shadow: var(--toast-shadow);
   opacity: 0; pointer-events: none;
@@ -1241,6 +1244,8 @@ input[type="number"]:focus {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
-  .bg .blob { animation: none; }
+  .bg .blob, .card::after, .avail .pulse-dot::after { animation: none !important; }
+  .card::after { transform: translate3d(105%, 0, 0); }
+  .avail .pulse-dot::after { opacity: 0; }
   ::view-transition-new(root) { animation: none; }
 }

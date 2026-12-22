@@ -62,6 +62,7 @@ cf-finance-quiz-v2/
 - 外观由 CSS 自定义属性驱动：`--brand`（品牌色 / 主按钮）、`--brand-ink`（自动前景色）、`--tint`（背景着色）以及 `--glass-blur` / `--glass-sat` / `--k` / `--blob-k` / `--rim-o` / `--grain-k`（液态玻璃强度参数）；`theme-init.js` 与 `app.js` 共用 `localStorage["exercises.ui.v1"]`（保存主题、主题色与玻璃参数）
 - 深浅色切换使用 View Transitions API 做圆形揭示；不支持该 API 的浏览器直接切换，控件同步弹簧过渡
 - 交互动画以 CSS 过渡/关键帧为主，少量编排用 Web Animations API（卡片切换、环形进度、数字滚动）
+- 流畅性：只有玻璃卡片与浮层使用 `backdrop-filter`，选项 / 按钮 / 标签等内层不再叠加模糊；流光、脉冲、正确扩散光晕、指针高光全部改为 `transform / opacity` 合成动画；切换视图、切题、判定期间自动暂停背景流体与装饰动画，指针高光按帧节流；滚动回顶为瞬时完成，不阻塞动画
 - 题库里的外部文本一律用 `textContent` 写入，只有固定模板使用 `innerHTML`
 
 ---

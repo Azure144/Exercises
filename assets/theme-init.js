@@ -44,8 +44,8 @@
     // 液态玻璃参数（默认：65 / 流光高光开 / 流体背景开）
     var g = (saved.glass && typeof saved.glass === 'object') ? saved.glass : {};
     var level = (typeof g.level === 'number' && isFinite(g.level)) ? Math.max(0, Math.min(100, Math.round(g.level))) : 65;
-    root.style.setProperty('--glass-blur', (10 + level * 0.22).toFixed(1) + 'px');
-    root.style.setProperty('--glass-sat', (110 + level * 0.77).toFixed(0) + '%');
+    root.style.setProperty('--glass-blur', (8 + level * 0.16).toFixed(1) + 'px');
+    root.style.setProperty('--glass-sat', (110 + level * 0.7).toFixed(0) + '%');
     root.style.setProperty('--k', (0.35 + level * 0.0095).toFixed(2));
     root.style.setProperty('--blob-k', (0.55 + level * 0.0065).toFixed(2));
     root.style.setProperty('--rim-o', (0.4 + level * 0.006).toFixed(2));

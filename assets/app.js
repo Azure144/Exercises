@@ -206,8 +206,8 @@
     var root = document.documentElement;
     var g = ui.glass;
     var level = Math.max(0, Math.min(100, Math.round(g.level)));
-    root.style.setProperty('--glass-blur', (10 + level * 0.22).toFixed(1) + 'px');
-    root.style.setProperty('--glass-sat', (110 + level * 0.77).toFixed(0) + '%');
+    root.style.setProperty('--glass-blur', (8 + level * 0.16).toFixed(1) + 'px');
+    root.style.setProperty('--glass-sat', (110 + level * 0.7).toFixed(0) + '%');
     root.style.setProperty('--k', (0.35 + level * 0.0095).toFixed(2));
     root.style.setProperty('--blob-k', (0.55 + level * 0.0065).toFixed(2));
     root.style.setProperty('--rim-o', (0.4 + level * 0.006).toFixed(2));
@@ -305,10 +305,20 @@
     );
   }
   function pop(el) {
-    if (!el || reduceMotion) return;
-    el.classList.remove('pop');
-    void el.offsetWidth;
-    el.classList.add('pop');
+    if (!el || reduceMotion || !el.animate) return;
+    el.animate(
+      [{ transform: 'scale(0.92)' }, { transform: 'scale(1.06)' }, { transform: 'scale(1)' }],
+      { duration: 340, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+    );
+  }
+  /* 切换视图 / 入场动画期间暂停背景与流光动画，减少合成层重绘 */
+  var busyTimer = null;
+  function perfBusy(ms) {
+    if (reduceMotion) return;
+    var root = document.documentElement;
+    root.classList.add('perf-busy');
+    clearTimeout(busyTimer);
+    busyTimer = setTimeout(function () { root.classList.remove('perf-busy'); }, ms || 420);
   }
   function nudge(el) {
     if (!el || reduceMotion || !el.animate) return;
@@ -617,17 +627,15 @@
    * 页面切换
    * ============================================================ */
   var currentView = 'setup';
-  function show(view) {
+  function show(view, animate) {
     ['setup', 'quiz', 'resultPage'].forEach(function (x) {
       $(x).classList.toggle('hidden', x !== view);
     });
     currentView = view;
     var el = $(view);
-    if (el && !reduceMotion && el.animate) {
-      el.animate(
-        [{ opacity: 0, transform: 'translateY(12px) scale(0.99)' }, { opacity: 1, transform: 'none' }],
-        { duration: 360, easing: 'cubic-bezier(0.22, 0.9, 0.24, 1)' }
-      );
+    if (el && animate !== false && !reduceMotion) {
+      perfBusy(280);
+      if (el.animate) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
     }
     if (view === 'setup') {
       refreshTypeChips();
@@ -635,7 +643,7 @@
       renderBankChips();
       updateBrandText();
     }
-    try { window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+    window.scrollTo(0, 0);
   }
 
   /* ============================================================
@@ -660,7 +668,8 @@
     state.idx = 0;
     state.answers = {};
     state.checked = {};
-    show('quiz');
+    perfBusy(620);
+    show('quiz', false);
     renderQuestion(1, false);
   }
 
@@ -707,9 +716,10 @@
 
   function buildOptions(item) {
     var box = $('opts');
-    box.innerHTML = '';
+    box.textContent = '';
     box.dataset.type = item.type;
     box.classList.toggle('judge', item.type === 'judge');
+    var frag = document.createDocumentFragment();
 
     item.options.forEach(function (o, i) {
       var btn = document.createElement('button');
@@ -733,8 +743,9 @@
 
       btn.append(key, txt, mark);
       btn.addEventListener('click', function () { pickOption(i); });
-      box.appendChild(btn);
+      frag.appendChild(btn);
     });
+    box.appendChild(frag);
   }
 
   function paintOptions() {
@@ -758,10 +769,12 @@
       } else {
         el.disabled = false;
       }
-      el.className = cls;
-      el.setAttribute('aria-pressed', pick ? 'true' : 'false');
+      if (el.className !== cls) el.className = cls;
+      var pressed = pick ? 'true' : 'false';
+      if (el.getAttribute('aria-pressed') !== pressed) el.setAttribute('aria-pressed', pressed);
       var mk = el.querySelector('.mark');
-      mk.textContent = done ? (isAns ? '✓' : (pick ? '✗' : '')) : '';
+      var markTxt = done ? (isAns ? '✓' : (pick ? '✗' : '')) : '';
+      if (mk.textContent !== markTxt) mk.textContent = markTxt;
     });
   }
 
@@ -779,12 +792,14 @@
     }
     state.answers[item.uid] = arr;
     paintOptions();
+    perfBusy(360);
 
     var el = $('opts').children[i];
-    if (el && !reduceMotion) {
-      el.classList.remove('pop');
-      void el.offsetWidth;
-      el.classList.add('pop');
+    if (el && !reduceMotion && el.animate) {
+      el.animate(
+        [{ transform: 'scale(1)' }, { transform: 'scale(1.028)' }, { transform: 'scale(1)' }],
+        { duration: 320, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+      );
     }
     updatePrimary();
     updateFooter();
@@ -876,19 +891,20 @@
     updatePrimary();
     updateFooter();
 
-    if (animate !== false && !reduceMotion && $('qCard').animate) {
-      $('qCard').animate(
-        [
-          { opacity: 0.25, transform: 'translateX(' + (dir < 0 ? -26 : 26) + 'px) scale(0.985)' },
-          { opacity: 1, transform: 'translateX(0) scale(1)' }
-        ],
-        { duration: 360, easing: 'cubic-bezier(0.22, 0.9, 0.24, 1)' }
-      );
+    if (animate !== false && !reduceMotion) {
+      perfBusy(520);
+      if ($('qCard').animate) {
+        $('qCard').animate(
+          [
+            { opacity: 0.25, transform: 'translateX(' + (dir < 0 ? -26 : 26) + 'px)' },
+            { opacity: 1, transform: 'translateX(0)' }
+          ],
+          { duration: 340, easing: 'cubic-bezier(0.22, 0.9, 0.24, 1)' }
+        );
+      }
       pop($('counter'));
     }
-    if (state.idx > 0) {
-      try { window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
-    }
+    if (state.idx > 0) window.scrollTo(0, 0);
   }
 
   function submitAnswer() {
@@ -900,6 +916,7 @@
       return;
     }
     state.checked[item.uid] = true;
+    perfBusy(950);
     paintOptions();
     renderResult(true);
     updatePrimary();
@@ -948,7 +965,8 @@
     $('rs1').setAttribute('stop-color', mixHex(ringColor, '#ffffff', 0.32));
     $('rs2').setAttribute('stop-color', ringColor);
 
-    show('resultPage');
+    perfBusy(1050);
+    show('resultPage', false);
 
     // 环形进度 + 正确率数字滚动
     var C = 2 * Math.PI * 52;
@@ -1064,16 +1082,25 @@
   /* ============================================================
    * 指针高光（液态玻璃跟随效果）
    * ============================================================ */
+  var sheenEl = null, sheenX = 0, sheenY = 0, sheenRaf = 0;
+  function flushSheen() {
+    sheenRaf = 0;
+    if (!sheenEl) return;
+    var r = sheenEl.getBoundingClientRect();
+    sheenEl.style.setProperty('--sx', (sheenX - r.left).toFixed(1) + 'px');
+    sheenEl.style.setProperty('--sy', (sheenY - r.top).toFixed(1) + 'px');
+  }
   function bindSheen() {
     document.addEventListener('pointermove', function (e) {
       var t = e.target;
       var el = t && t.closest ? t.closest('.sheen') : null;
-      if (!el) return;
-      var r = el.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      el.style.setProperty('--mx', (((e.clientX - r.left) / r.width) * 100).toFixed(1) + '%');
-      el.style.setProperty('--my', (((e.clientY - r.top) / r.height) * 100).toFixed(1) + '%');
+      if (!el) { sheenEl = null; return; }
+      sheenEl = el;
+      sheenX = e.clientX;
+      sheenY = e.clientY;
+      if (!sheenRaf) sheenRaf = requestAnimationFrame(flushSheen);
     }, { passive: true });
+    window.addEventListener('blur', function () { sheenEl = null; }, { passive: true });
   }
 
   /* ============================================================
