@@ -366,6 +366,7 @@
   var state = {
     bankId: '',
     types: { single: true, multiple: true, judge: true },
+    chapters: null, // null = 全部章节；否则为非空的已选章节 key 数组（仅单科目生效）
     order: 'random',
     limit: 0,
     list: [],
@@ -379,7 +380,8 @@
   function saveCfg() {
     try {
       localStorage.setItem(CFG_KEY, JSON.stringify({
-        bankId: state.bankId, types: state.types, order: state.order, limit: state.limit
+        bankId: state.bankId, types: state.types, chapters: state.chapters,
+        order: state.order, limit: state.limit
       }));
     } catch (e) { /* 忽略 */ }
   }
@@ -390,6 +392,14 @@
       if (typeof o.bankId === 'string') state.bankId = o.bankId;
       if (o.types && typeof o.types === 'object') {
         TYPE_ORDER.forEach(function (k) { if (typeof o.types[k] === 'boolean') state.types[k] = o.types[k]; });
+      }
+      if (Array.isArray(o.chapters) && o.chapters.length) {
+        var savedCh = o.chapters.filter(function (k, i, a) {
+          return typeof k === 'string' && k && a.indexOf(k) === i;
+        });
+        state.chapters = savedCh.length ? savedCh : null;
+      } else {
+        state.chapters = null;
       }
       if (o.order === 'random' || o.order === 'order') state.order = o.order;
       if (typeof o.limit === 'number' && isFinite(o.limit) && o.limit >= 0) state.limit = Math.min(2000, Math.floor(o.limit));
@@ -403,6 +413,49 @@
     if (state.bankId === 'all') return bankList();
     return bankList().filter(function (b) { return b.id === state.bankId; });
   }
+  function singleBank() {
+    if (state.bankId === 'all') return null;
+    var act = activeBanks();
+    return act.length === 1 ? act[0] : null;
+  }
+  /* ============================================================
+   * 章节
+   * 题库可在 bank.chapters 声明章节（[{ id, name }]），每题用 q.chapter 指向章节 id；
+   * 未声明章节或只有一章的题库不显示章节选择；「全部混合」不按章节筛选。
+   * ============================================================ */
+  var UNCAT = '__uncategorized__';
+  function chapterKey(q) { return q.chapter || UNCAT; }
+  function chapterList(bank) {
+    if (!bank || !bank.chapters || !bank.chapters.length) return [];
+    var list = bank.chapters.map(function (c) { return { key: c.id, name: c.name }; });
+    // 有未标注章节的题目时补一个「其他」，避免这部分题无法被选中
+    if (bank.questions.some(function (q) { return !q.chapter; })) {
+      list.push({ key: UNCAT, name: '其他' });
+    }
+    return list;
+  }
+  function chapterChoosable(bank) { return chapterList(bank).length > 1; }
+  /* 当前科目选中的章节 key：state.chapters 为 null 表示「全部章节」，
+     否则是非空的已选 key 数组；旧配置失效时自动回到全部章节 */
+  function selectedChapterKeys(bank) {
+    var keys = chapterList(bank).map(function (c) { return c.key; });
+    if (state.chapters === null) return keys;
+    var picked = state.chapters.filter(function (k) { return keys.indexOf(k) >= 0; });
+    return picked.length ? picked : keys;
+  }
+  function isAllChapters(bank) {
+    return state.chapters === null || selectedChapterKeys(bank).length === chapterList(bank).length;
+  }
+  function chapterCounts(bank) {
+    var counts = {};
+    chapterList(bank).forEach(function (c) { counts[c.key] = 0; });
+    bank.questions.forEach(function (q) {
+      if (!state.types[q.type]) return;
+      var k = chapterKey(q);
+      if (counts[k] !== undefined) counts[k]++;
+    });
+    return counts;
+  }
   function typeCounts(banks) {
     var c = { single: 0, multiple: 0, judge: 0 };
     banks.forEach(function (b) {
@@ -414,10 +467,13 @@
     var banks = bankList();
     if (!banks.length) { state.bankId = ''; return; }
     if (state.bankId === 'all') {
-      if (banks.length < 2) state.bankId = banks[0].id;
+      if (banks.length < 2) { state.bankId = banks[0].id; state.chapters = null; }
       return;
     }
-    if (!banks.some(function (b) { return b.id === state.bankId; })) state.bankId = banks[0].id;
+    if (!banks.some(function (b) { return b.id === state.bankId; })) {
+      state.bankId = banks[0].id;
+      state.chapters = null;
+    }
   }
 
   function bankChipEl(bank, on) {
@@ -472,7 +528,9 @@
       return;
     }
     state.bankId = id;
+    state.chapters = null;
     renderBankChips();
+    renderChapterChips();
     updateBrandText();
     refreshTypeChips();
     updateSetupUI();
@@ -484,6 +542,121 @@
         { duration: 360, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
       );
     }
+  }
+
+  function findChapterChip(pred) {
+    var found = null;
+    $$('#chapterChips .chapter-chip').forEach(function (b) { if (!found && pred(b)) found = b; });
+    return found;
+  }
+
+  function afterChapterChange() {
+    syncChapterChips();
+    updateSetupUI();
+    saveCfg();
+  }
+
+  function toggleChapter(key) {
+    var bank = singleBank();
+    if (!chapterChoosable(bank)) return;
+    var keys = chapterList(bank).map(function (c) { return c.key; });
+    // 当前是「全部章节」时，点某一章 = 只选这一章；已按章选择时，再点其他章可叠加多选
+    var picked = isAllChapters(bank) ? [] : selectedChapterKeys(bank).slice();
+    var i = picked.indexOf(key);
+    if (i >= 0) picked.splice(i, 1); else picked.push(key);
+    picked = keys.filter(function (k) { return picked.indexOf(k) >= 0; });
+    // 取消最后一个已选章节时回到「全部章节」，避免出现无法开考的零章节状态
+    state.chapters = (!picked.length || picked.length === keys.length) ? null : picked;
+    afterChapterChange();
+    pulse(findChapterChip(function (b) { return b.dataset.chapter === key; }));
+  }
+
+  function chooseAllChapters() {
+    var bank = singleBank();
+    if (!chapterChoosable(bank)) return;
+    var keys = chapterList(bank).map(function (c) { return c.key; });
+    var allChip = findChapterChip(function (b) { return b.dataset.all === '1'; });
+    if (isAllChapters(bank)) { pulse(allChip); return; }
+    state.chapters = null;
+    afterChapterChange();
+    pulse(allChip);
+  }
+
+  function syncChapterChips() {
+    var bank = singleBank();
+    var box = $('chapterChips');
+    if (!box || !chapterChoosable(bank)) return;
+    var list = chapterList(bank);
+    var allMode = isAllChapters(bank);
+    var picked = selectedChapterKeys(bank);
+    var counts = chapterCounts(bank);
+    var total = 0;
+    list.forEach(function (c) { total += counts[c.key] || 0; });
+    $$('.chapter-chip', box).forEach(function (btn) {
+      var isAll = btn.dataset.all === '1';
+      // 「全部章节」模式下只高亮“全部章节”，各章呈未选状态，点某章即切换为只刷该章
+      var on = isAll ? allMode : (!allMode && picked.indexOf(btn.dataset.chapter) >= 0);
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.querySelector('.cnt').textContent = String(isAll ? total : (counts[btn.dataset.chapter] || 0));
+    });
+    var hint = $('chapterHint');
+    if (hint) {
+      hint.textContent = allMode
+        ? '全部 ' + list.length + ' 章'
+        : '已选 ' + picked.length + ' / ' + list.length + ' 章';
+    }
+  }
+
+  function renderChapterChips() {
+    var field = $('chapterField'), box = $('chapterChips');
+    var bank = singleBank();
+    if (!chapterChoosable(bank)) {
+      field.classList.add('hidden');
+      box.textContent = '';
+      var hintEl = $('chapterHint');
+      if (hintEl) hintEl.textContent = '';
+      return;
+    }
+    field.classList.remove('hidden');
+    box.textContent = '';
+
+    function makeChip(label, key, all) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip chapter-chip' + (all ? ' all-chip' : '');
+      btn.setAttribute('aria-pressed', 'false');
+      if (all) btn.dataset.all = '1'; else btn.dataset.chapter = key;
+      var nm = document.createElement('span');
+      nm.className = 'ch-name';
+      nm.textContent = label;
+      var cnt = document.createElement('span');
+      cnt.className = 'cnt';
+      cnt.textContent = '0';
+      btn.append(nm, cnt);
+      btn.addEventListener('click', function () {
+        if (all) chooseAllChapters(); else toggleChapter(key);
+      });
+      return btn;
+    }
+
+    box.appendChild(makeChip('全部章节', '', true));
+    chapterList(bank).forEach(function (c) { box.appendChild(makeChip(c.name, c.key, false)); });
+    syncChapterChips();
+  }
+
+  function refreshTypeChips() {
+    var counts = typeCounts(activeBanks());
+    $$('#typeChips .type-chip').forEach(function (btn) {
+      var t = btn.dataset.type;
+      var c = counts[t] || 0;
+      var on = c > 0 && !!state.types[t];
+      btn.disabled = c === 0;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.querySelector('.cnt').textContent = c;
+    });
+    syncChapterChips();
   }
 
   function buildTypeChips() {
@@ -506,19 +679,6 @@
         pulse(btn);
       });
       box.appendChild(btn);
-    });
-  }
-
-  function refreshTypeChips() {
-    var counts = typeCounts(activeBanks());
-    $$('#typeChips .type-chip').forEach(function (btn) {
-      var t = btn.dataset.type;
-      var c = counts[t] || 0;
-      var on = c > 0 && !!state.types[t];
-      btn.disabled = c === 0;
-      btn.classList.toggle('on', on);
-      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-      btn.querySelector('.cnt').textContent = c;
     });
   }
 
@@ -548,6 +708,7 @@
     return {
       uid: bank.id + '::' + q.id,
       id: q.id,
+      chapter: q.chapter || '',
       type: q.type,
       stem: q.stem,
       options: q.options,
@@ -559,9 +720,14 @@
   }
   function buildPool() {
     var items = [];
+    var mixed = state.bankId === 'all';
     activeBanks().forEach(function (b) {
+      // 单科目且声明了多个章节时按章节筛选；全部混合时不筛选章节
+      var filter = (!mixed && chapterChoosable(b)) ? selectedChapterKeys(b) : null;
       b.questions.forEach(function (q) {
-        if (state.types[q.type]) items.push(makeItem(q, b));
+        if (!state.types[q.type]) return;
+        if (filter && filter.indexOf(chapterKey(q)) < 0) return;
+        items.push(makeItem(q, b));
       });
     });
     return items;
@@ -587,10 +753,17 @@
       return;
     }
 
-    var counts = typeCounts(activeBanks());
-    var n = buildPool().length;
+    var single = singleBank();
+    var chapterMode = !!(single && chapterChoosable(single));
+    var chTotal = chapterMode ? chapterList(single).length : 0;
+    var picked = chapterMode ? selectedChapterKeys(single) : null;
+    var pool = buildPool();
+    var n = pool.length;
+    var counts = { single: 0, multiple: 0, judge: 0 };
+    pool.forEach(function (item) { counts[item.type] = (counts[item.type] || 0) + 1; });
     var lim = state.limit;
-    var key = state.bankId + '|' + n + '|' + lim + '|' + TYPE_ORDER.map(function (t) { return state.types[t] ? 1 : 0; }).join('');
+    var key = state.bankId + '|' + n + '|' + lim + '|' + TYPE_ORDER.map(function (t) { return state.types[t] ? 1 : 0; }).join('') +
+      '|' + (chapterMode ? picked.join(',') : '');
     startBtn.disabled = n === 0;
 
     if (key === lastAvailKey) return;
@@ -598,12 +771,16 @@
 
     var parts = ['<span class="pulse-dot"></span>'];
     if (n === 0) {
-      parts.push('<span>当前没有符合条件的题目，请至少选择一种有题目的题型</span>');
+      if (chapterMode) parts.push('<span>当前没有符合条件的题目，请至少选择一种有题目的题型或调整章节</span>');
+      else parts.push('<span>当前没有符合条件的题目，请至少选择一种有题目的题型</span>');
     } else {
       parts.push('<span>当前可选 <b>' + n + '</b> 题</span>');
-      parts.push('<span class="sep">·</span><span>单选 ' + (state.types.single ? counts.single : 0) + '</span>');
-      parts.push('<span class="sep">·</span><span>多选 ' + (state.types.multiple ? counts.multiple : 0) + '</span>');
-      parts.push('<span class="sep">·</span><span>判断 ' + (state.types.judge ? counts.judge : 0) + '</span>');
+      parts.push('<span class="sep">·</span><span>单选 ' + counts.single + '</span>');
+      parts.push('<span class="sep">·</span><span>多选 ' + counts.multiple + '</span>');
+      parts.push('<span class="sep">·</span><span>判断 ' + counts.judge + '</span>');
+      if (chapterMode && picked.length < chTotal) {
+        parts.push('<span class="sep">·</span><span>已选 <b>' + picked.length + '</b> / ' + chTotal + ' 章</span>');
+      }
       if (lim > 0) parts.push('<span class="sep">·</span><span>本次抽取 <b>' + Math.min(lim, n) + '</b> 题</span>');
     }
     avail.innerHTML = parts.join('');
@@ -638,10 +815,11 @@
       if (el.animate) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
     }
     if (view === 'setup') {
+      renderBankChips();
+      renderChapterChips();
+      updateBrandText();
       refreshTypeChips();
       updateSetupUI();
-      renderBankChips();
-      updateBrandText();
     }
     window.scrollTo(0, 0);
   }
@@ -657,7 +835,7 @@
       items = fixedItems.slice();
     } else {
       items = buildPool();
-      if (!items.length) { toast('没有符合条件的题目，请调整科目或题型'); return; }
+      if (!items.length) { toast('没有符合条件的题目，请调整科目、章节或题型'); return; }
       if (state.order === 'random') items = shuffle(items);
       var lim = parseInt($('limit').value, 10) || 0;
       if (lim > 0) items = items.slice(0, lim);
@@ -1323,6 +1501,7 @@
     loadCfg();
     buildTypeChips();
     renderBankChips();
+    renderChapterChips();
     updateBrandText();
     refreshTypeChips();
     syncSetupControls();

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ececef">
-<meta name="description" content="Exercises：多科目、纯静态的本地刷题工具，支持单选、多选、判断，黑白配色与浅色 / 深色主题，可自定义主题色。">
+<meta name="description" content="Exercises：多科目、纯静态的本地刷题工具，支持按章节选题、单选、多选、判断，黑白配色与浅色 / 深色主题，可自定义主题色。">
 <title>Exercises</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23111113'/%3E%3Cpath d='M32 12c9 11 15 19 15 27a15 15 0 0 1-30 0c0-8 6-16 15-27Z' fill='%23fff'/%3E%3Cpath d='M25 39l5 5 9-10' fill='none' stroke='%23111113' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script src="assets/theme-init.js"></script>
@@ -133,6 +133,14 @@
           <span class="micro" id="bankHint"></span>
         </div>
         <div class="chips" id="bankChips" role="group" aria-label="选择科目"></div>
+      </div>
+
+      <div class="field" id="chapterField">
+        <div class="field-head">
+          <span class="label">章节范围</span>
+          <span class="micro" id="chapterHint"></span>
+        </div>
+        <div class="chips" id="chapterChips" role="group" aria-label="选择章节" aria-describedby="chapterHint"></div>
       </div>
 
       <div class="field">

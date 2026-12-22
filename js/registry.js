@@ -10,9 +10,13 @@
  *     id: 'financial-management',   // 唯一标识：小写字母 / 数字 / - / _
  *     name: '财务管理',              // 科目名称（必填）
  *     tag: '财管',                   // 可选：简称
+ *     chapters: [                    // 可选：章节列表（声明顺序即页面展示顺序）
+ *       { id: 'ch1', name: '第一章 总论' }
+ *     ],
  *     questions: [
  *       {
  *         id: 1,                   // 可选，缺省按顺序编号
+ *         chapter: 'ch1',          // 可选：所属章节 id（需在上面的 chapters 中）
  *         type: 'single',          // single 单选 | multiple 多选 | judge 判断
  *         stem: '题干……',
  *         options: [               // 也可写成 ['选项一','选项二',...]
@@ -55,6 +59,10 @@
   }
 
   function normNote(v) {
+    return String(v == null ? '' : v).trim();
+  }
+
+  function normText(v) {
     return String(v == null ? '' : v).trim();
   }
 
@@ -105,6 +113,7 @@
       if (!canon) throw new Error(where + '的判断题答案无法识别（应为 正确 / 错误，或对应选项）');
       return {
         id: normId(raw.id, index),
+        chapter: normText(raw.chapter),
         type: 'judge',
         stem: stem,
         options: [{ key: '正确', text: '正确' }, { key: '错误', text: '错误' }],
@@ -153,6 +162,7 @@
 
     return {
       id: normId(raw.id, index),
+      chapter: normText(raw.chapter),
       type: type,
       stem: stem,
       options: opts,
@@ -180,6 +190,28 @@
 
     var questions = def.questions.map(function (q, i) { return normalizeQuestion(q, i); });
 
+    // 章节：声明列表决定展示顺序；题目里引用了未声明的章节时自动补到末尾
+    var chapters = [];
+    var chapterSeen = {};
+    function addChapter(id, name) {
+      id = normText(id);
+      if (!id || chapterSeen[id]) return;
+      chapterSeen[id] = true;
+      chapters.push({ id: id, name: normText(name) || id });
+    }
+    if (Array.isArray(def.chapters)) {
+      def.chapters.forEach(function (c, i) {
+        if (typeof c === 'string') { addChapter(c, c); return; }
+        if (!c || typeof c !== 'object') return;
+        var cid = normText(c.id), cname = normText(c.name);
+        if (!cid) cid = cname || ('ch' + (i + 1));
+        addChapter(cid, cname || cid);
+      });
+    }
+    questions.forEach(function (q) {
+      if (q.chapter) addChapter(q.chapter, q.chapter);
+    });
+
     // 题号去重
     var seen = {};
     var nextId = questions.reduce(function (m, q) { return Math.max(m, q.id); }, 0) + 1;
@@ -196,6 +228,7 @@
       name: name,
       tag: String(def.tag == null ? '' : def.tag).trim() || name.slice(0, 4),
       description: String(def.description == null ? '' : def.description).trim(),
+      chapters: chapters,
       counts: counts,
       questions: questions
     };

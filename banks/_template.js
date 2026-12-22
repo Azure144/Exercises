@@ -5,7 +5,7 @@
  *
  * 添加一个新科目的步骤：
  *   1. 复制本文件并重命名，例如 banks/economic-law.js
- *   2. 修改下面的 id / name / tag / questions
+ *   2. 修改下面的 id / name / tag / chapters / questions
  *   3. 打开 index.html，在「内置科目」处照样加一行：
  *        <script src="banks/economic-law.js"></script>
  *   4. 提交并推送（或重新上传到 Cloudflare Pages）即可生效
@@ -15,8 +15,11 @@
  *   name      科目名称（必填）
  *   tag       简称（可选，默认取名称前 4 个字）
  *   description  一句话简介（可选）
+ *   chapters  章节数组（可选）：[{ id: 'ch1', name: '第一章 章节名' }, ...]
+ *             声明顺序就是设置页「章节范围」的展示顺序；不写或只有一章时不显示章节选择
  *   questions 题目数组（必填）：
  *     id      题号（可选，缺省按顺序自动编号）
+ *     chapter 所属章节 id（可选，对应 chapters 里的 id；未标注的题会归入「其他」）
  *     type    'single' 单选 | 'multiple' 多选 | 'judge' 判断
  *     stem    题干
  *     options 选项：
@@ -33,9 +36,14 @@ registerBank({
   name: '我的科目',
   tag: '新科目',
   description: '一句话介绍这个科目（可选）',
+  chapters: [
+    { id: 'ch1', name: '第一章 示例章节' },
+    { id: 'ch2', name: '第二章 示例章节' }
+  ],
   questions: [
     {
       id: 1,
+      chapter: 'ch1',
       type: 'single',
       stem: '这是一道单选题的题干（ ）。',
       options: [
@@ -49,6 +57,7 @@ registerBank({
     },
     {
       id: 2,
+      chapter: 'ch1',
       type: 'multiple',
       stem: '这是一道多选题的题干（ ）。',
       // options 也可以直接写字符串数组
@@ -58,6 +67,7 @@ registerBank({
     },
     {
       id: 3,
+      chapter: 'ch2',
       type: 'judge',
       stem: '这是一道判断题的题干。',
       answer: '正确'
