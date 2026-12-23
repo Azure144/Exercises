@@ -717,6 +717,7 @@
       options: baseOpts,
       baseOptions: baseOpts,
       answer: q.answer,
+      baseAnswer: q.answer,
       note: q.note || '',
       bankId: bank.id,
       bankName: bank.name
@@ -744,14 +745,48 @@
     return a;
   }
 
-  /* 每次开始 / 重练时按「选项随机打乱」设置重新排列选项。
-     选项字母（key）保持不变，答案解析里引用的“选项 B”等仍然对应同一选项。 */
+  /* 把打乱后的选项位置换算成新的正确答案字母 */
+  function remapAnswer(order, letters, base, origKeys) {
+    var out = [];
+    origKeys.forEach(function (k) {
+      for (var j = 0; j < base.length; j++) {
+        if (base[j].key === k) {
+          out.push(letters[order.indexOf(j)]);
+          break;
+        }
+      }
+    });
+    return out.sort().join('');
+  }
+
+  /* 每次开始 / 重练时按「选项随机打乱」设置重新分配选项内容：
+     选项始终按 A、B、C、D 顺序展示，开启后各选项文字在 A–D 之间随机换位，
+     正确答案随之落到随机字母上，并同步更新 item.answer 用于判分与回顾。 */
   function prepareItemOptions(items) {
     items.forEach(function (item) {
       var base = item.baseOptions || item.options || [];
+      var baseAnswer = item.baseAnswer != null ? item.baseAnswer : item.answer;
       var arr = base.map(function (o) { return { key: o.key, text: o.text }; });
-      if (state.shuffleOptions && item.type !== 'judge' && arr.length > 2) shuffle(arr);
+      var answer = baseAnswer;
+
+      if (state.shuffleOptions && item.type !== 'judge' && arr.length > 2) {
+        var letters = base.map(function (o) { return o.key; });
+        var texts = base.map(function (o) { return o.text; });
+        var origKeys = baseAnswer.split('');
+        var origSet = origKeys.slice().sort().join('');
+        var order, next;
+        // 尽量避开与原始排布完全相同（答案字母原位不动）的情况
+        for (var tries = 0; tries < 16; tries++) {
+          order = texts.map(function (_, i) { return i; });
+          shuffle(order);
+          next = remapAnswer(order, letters, base, origKeys);
+          if (next !== origSet) break;
+        }
+        arr = order.map(function (src, i) { return { key: letters[i], text: texts[src] }; });
+        answer = next;
+      }
       item.options = arr;
+      item.answer = answer;
     });
   }
 
