@@ -876,18 +876,69 @@ input[type="number"]:focus {
 .icon-btn svg { width: 18px; height: 18px; display: block; }
 
 .progress {
+  position: relative;
   flex: 1; height: 10px; border-radius: 999px;
   background: var(--track);
   border: 1px solid var(--track-brd);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
-  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: border-color 0.22s ease;
+}
+/* 扩大命中区域，便于点按与拖动跳题 */
+.progress::before {
+  content: "";
+  position: absolute;
+  left: -4px; right: -4px; top: -12px; bottom: -12px;
+}
+.progress:hover, .progress.seeking { border-color: color-mix(in srgb, var(--ink) 20%, var(--track-brd)); }
+.progress:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--brand) 62%, transparent);
+  outline-offset: 4px;
 }
 .progress i {
   display: block; height: 100%; width: 0;
   border-radius: 999px;
   background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 68%, transparent), var(--brand));
   transition: width 0.42s var(--ease), background 0.3s ease;
+  pointer-events: none;
 }
+.progress.seeking { cursor: grabbing; }
+.progress.seeking i { transition: none; }
+.bar-thumb {
+  position: absolute; top: 50%; left: var(--p, 0%);
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg) 72%, transparent), 0 0 0 5px color-mix(in srgb, var(--brand) 14%, transparent), 0 4px 10px -2px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%) scale(0.4);
+  opacity: 0;
+  pointer-events: none;
+  transition: left 0.42s var(--ease), transform 0.24s var(--spring), opacity 0.18s ease;
+  z-index: 2;
+}
+.progress:hover .bar-thumb,
+.progress:focus-visible .bar-thumb,
+.progress.tip-on .bar-thumb,
+.progress.seeking .bar-thumb { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.progress.seeking .bar-thumb { transform: translate(-50%, -50%) scale(1.12); transition: transform 0.2s var(--spring), opacity 0.18s ease; }
+.bar-tip {
+  position: absolute; left: 0; bottom: calc(100% + 11px);
+  padding: 5px 10px; border-radius: 999px;
+  background: var(--toast-bg); color: var(--toast-ink);
+  font-size: 12px; font-weight: 700; line-height: 1.3; letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: 0 8px 18px -12px rgba(0, 0, 0, 0.55);
+  transform: translateX(-50%) translateY(4px) scale(0.96);
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.24s var(--spring);
+  z-index: 6;
+}
+.progress.seeking .bar-tip,
+.progress.tip-on .bar-tip { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
 
 .counter {
   flex: none;
@@ -1341,6 +1392,8 @@ input[type="number"]:focus {
   .tool-btn { width: 38px; height: 38px; }
   .card { padding: 18px; border-radius: 24px; }
   .q-card { padding: 19px 17px; }
+  .progress::before { top: -14px; bottom: -14px; }
+  .bar-thumb { width: 18px; height: 18px; }
   .field { margin-bottom: 19px; }
   .opt-shuffle-row { margin-bottom: 15px; padding: 11px 13px; gap: 10px; }
   .chips { gap: 7px; }

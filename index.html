@@ -198,7 +198,7 @@
       <button class="icon-btn" id="exitBtn" type="button" aria-label="退出本次刷题，返回设置" title="返回设置">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
       </button>
-      <div class="progress" id="progress" role="progressbar" aria-label="答题进度" aria-valuemin="1" aria-valuenow="1" aria-valuemax="1"><i id="bar"></i></div>
+      <div class="progress" id="progress" role="slider" tabindex="0" aria-label="答题进度，可拖动或按方向键跳题" aria-valuemin="1" aria-valuenow="1" aria-valuemax="1" aria-valuetext="第 1 题，共 1 题"><i id="bar"></i><b class="bar-thumb" aria-hidden="true"></b><span class="bar-tip" id="barTip" aria-hidden="true"></span></div>
       <span class="counter" id="counter">1 / 1</span>
     </div>
 

@@ -1210,6 +1210,7 @@
     }
     if (!items.length) { toast('没有可练习的题目'); return; }
 
+    if (seekState) endSeek(false);
     prepareItemOptions(items);
     state.list = items;
     state.idx = 0;
@@ -1220,13 +1221,153 @@
     renderQuestion(1, false);
   }
 
-  function updateProgress() {
-    var p = (state.idx + 1) / state.list.length;
-    $('bar').style.width = (p * 100).toFixed(2) + '%';
-    $('counter').textContent = (state.idx + 1) + ' / ' + state.list.length;
+  /* 进度条：显示并支持拖动 / 点击 / 方向键快速跳题。
+     填充与滑块位置按第 (idx + 1) / 总题数 计算，拖动时先预览目标题号，松手再跳转。 */
+  var seekState = null;
+  var tipTimer = 0;
+
+  function setProgressAt(idx, len) {
+    var pct = ((idx + 1) / len * 100).toFixed(2) + '%';
+    $('bar').style.width = pct;
+    $('progress').style.setProperty('--p', pct);
+  }
+
+  function hideSeekTip() {
+    if (tipTimer) { clearTimeout(tipTimer); tipTimer = 0; }
+    $('progress').classList.remove('tip-on');
+  }
+
+  function placeSeekTip(idx, len) {
     var pr = $('progress');
-    pr.setAttribute('aria-valuenow', String(state.idx + 1));
-    pr.setAttribute('aria-valuemax', String(state.list.length));
+    var tip = $('barTip');
+    tip.textContent = '第 ' + (idx + 1) + ' / ' + len + ' 题';
+    var w = pr.clientWidth;
+    var half = tip.offsetWidth / 2;
+    var x = Math.max(half + 2, Math.min(w - half - 2, w * (idx + 1) / len));
+    tip.style.left = x.toFixed(1) + 'px';
+  }
+
+  function updateProgress() {
+    var len = state.list.length;
+    var idx = state.idx;
+    if (!seekState) hideSeekTip();
+    setProgressAt(idx, len);
+    $('counter').textContent = (idx + 1) + ' / ' + len;
+    var pr = $('progress');
+    pr.setAttribute('aria-valuenow', String(idx + 1));
+    pr.setAttribute('aria-valuemax', String(len));
+    pr.setAttribute('aria-valuetext', '第 ' + (idx + 1) + ' 题，共 ' + len + ' 题');
+  }
+
+  function seekIndexAt(clientX) {
+    var r = $('progress').getBoundingClientRect();
+    var len = state.list.length;
+    var t = r.width > 0 ? (clientX - r.left) / r.width : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.max(0, Math.min(len - 1, Math.ceil(t * len) - 1));
+  }
+
+  function seekPreview(idx) {
+    var len = state.list.length;
+    setProgressAt(idx, len);
+    placeSeekTip(idx, len);
+  }
+
+  function jumpToIndex(idx) {
+    var len = state.list.length;
+    if (!len) return;
+    idx = Math.max(0, Math.min(len - 1, idx));
+    if (idx === state.idx) { updateProgress(); return; }
+    var dir = idx > state.idx ? 1 : -1;
+    state.idx = idx;
+    renderQuestion(dir, true);
+  }
+
+  function endSeek(commit) {
+    if (!seekState) return;
+    var st = seekState;
+    seekState = null;
+    var pr = $('progress');
+    if (pr.releasePointerCapture) {
+      try {
+        if (pr.hasPointerCapture && pr.hasPointerCapture(st.pointerId)) pr.releasePointerCapture(st.pointerId);
+      } catch (e) { /* 忽略捕获释放失败 */ }
+    }
+    pr.classList.remove('seeking');
+    if (commit && st.idx !== state.idx) jumpToIndex(st.idx);
+    else updateProgress();
+  }
+
+  function flashSeekTip(idx) {
+    var pr = $('progress');
+    var len = state.list.length;
+    hideSeekTip();
+    placeSeekTip(idx, len);
+    pr.classList.add('tip-on');
+    tipTimer = setTimeout(function () {
+      tipTimer = 0;
+      pr.classList.remove('tip-on');
+    }, 900);
+  }
+
+  function onProgressKey(e) {
+    var len = state.list.length;
+    if (len < 2) return;
+    var idx = state.idx;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') idx -= 1;
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') idx += 1;
+    else if (e.key === 'Home') idx = 0;
+    else if (e.key === 'End') idx = len - 1;
+    else if (e.key === 'PageUp') idx -= 5;
+    else if (e.key === 'PageDown') idx += 5;
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+    idx = Math.max(0, Math.min(len - 1, idx));
+    jumpToIndex(idx);
+    flashSeekTip(state.idx);
+  }
+
+  function bindProgressSeek() {
+    var pr = $('progress');
+    var tip = $('barTip');
+
+    pr.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (state.list.length < 2) return;
+      e.preventDefault();
+      hideSeekTip();
+      seekState = { pointerId: e.pointerId, idx: state.idx };
+      try { pr.setPointerCapture(e.pointerId); } catch (err) { /* 旧浏览器忽略 */ }
+      pr.classList.add('seeking');
+      seekState.idx = seekIndexAt(e.clientX);
+      seekPreview(seekState.idx);
+    });
+
+    pr.addEventListener('pointermove', function (e) {
+      if (!seekState || e.pointerId !== seekState.pointerId) return;
+      e.preventDefault();
+      var idx = seekIndexAt(e.clientX);
+      if (idx === seekState.idx) return;
+      seekState.idx = idx;
+      seekPreview(idx);
+      if (!reduceMotion && tip.animate) {
+        tip.animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+      }
+    });
+
+    pr.addEventListener('pointerup', function (e) {
+      if (!seekState || e.pointerId !== seekState.pointerId) return;
+      seekState.idx = seekIndexAt(e.clientX);
+      endSeek(true);
+    });
+    pr.addEventListener('pointercancel', function (e) {
+      if (seekState && e.pointerId === seekState.pointerId) endSeek(false);
+    });
+    pr.addEventListener('lostpointercapture', function (e) {
+      if (seekState && e.pointerId === seekState.pointerId) endSeek(false);
+    });
+    pr.addEventListener('keydown', onProgressKey);
   }
 
   function updateFooter() {
@@ -1863,6 +2004,7 @@
     $('nextBtn').addEventListener('click', goNext);
     $('primaryBtn').addEventListener('click', primaryAction);
     $('finishBtn').addEventListener('click', showResult);
+    bindProgressSeek();
 
     // 主观题专区
     $('calcBackBtn').addEventListener('click', calcBack);
