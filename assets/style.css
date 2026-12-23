@@ -1130,7 +1130,7 @@ input[type="number"]:focus {
   cursor: pointer;
   box-shadow: var(--shadow-soft), inset 0 1px 0 var(--sheen-border);
   transition: transform 0.24s var(--spring), border-color 0.24s, box-shadow 0.24s;
-  animation: calcReveal 0.34s var(--ease) both;
+  animation: calcRise 0.36s var(--ease) backwards;
   animation-delay: calc(var(--i, 0) * 70ms);
 }
 .calc-bank-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--ink) 22%, var(--surface-brd)); }
@@ -1143,10 +1143,10 @@ input[type="number"]:focus {
 .calc-bank-meta { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .calc-bank-kinds { font-size: 12px; color: var(--ink-3); }
 /* 科目详情页顶部的科目切换 */
-.calc-switch { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: -6px; }
+.calc-switch { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: -6px; animation: calcRise 0.34s var(--ease) backwards; }
 .calc-bank { min-width: 0; }
 .calc-bank .calc-group + .calc-group { margin-top: 18px; }
-.calc-group { min-width: 0; }
+.calc-group { min-width: 0; animation: calcRise 0.38s var(--ease) backwards; animation-delay: calc(60ms + var(--i, 0) * 55ms); }
 .calc-group-title { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px 4px; font-size: 15px; font-weight: 750; color: var(--ink); letter-spacing: 0.01em; }
 .calc-group-title .micro { font-weight: 500; }
 .calc-card {
@@ -1213,6 +1213,10 @@ input[type="number"]:focus {
 }
 @keyframes calcReveal {
   from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes calcRise {
+  from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: none; }
 }
 .calc-solution-title { font-size: 11.5px; font-weight: 750; letter-spacing: 0.08em; color: var(--ink-3); margin-bottom: 6px; }

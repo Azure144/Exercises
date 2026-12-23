@@ -896,6 +896,8 @@
 
   // 主观题专区内当前查看的科目；null 表示停在科目选择页
   var calcBankId = null;
+  // 切换方向：1 从右滑入（进入科目 / 向后切换），-1 从左滑入（返回科目选择 / 向前切换），0 不播放
+  var calcDir = 0;
 
   function calcKinds(bank) {
     var counts = {}, order = [];
@@ -919,9 +921,38 @@
   }
 
   function setCalcBank(id) {
+    var banks = allCalcBanks();
+    var prevIdx = -1, nextIdx = -1;
+    banks.forEach(function (b, i) {
+      if (b.id === calcBankId) prevIdx = i;
+      if (b.id === id) nextIdx = i;
+    });
+    if (prevIdx >= 0 && nextIdx >= 0) calcDir = nextIdx >= prevIdx ? 1 : -1;
+    else calcDir = 1;
     calcBankId = id;
     renderCalcPage();
     window.scrollTo(0, 0);
+  }
+
+  /* 进入 / 切换 / 返回科目时的滑入过渡（配合列表内条目的错峰浮现） */
+  function playCalcEnter() {
+    var dir = calcDir;
+    calcDir = 0;
+    if (reduceMotion || !dir) return;
+    perfBusy(420);
+    var dx = dir > 0 ? 26 : -26;
+    var top = document.querySelector('#calcPage .calc-top-text');
+    var list = $('calcList');
+    [top, list].forEach(function (el, i) {
+      if (!el || !el.animate) return;
+      el.animate(
+        [
+          { opacity: 0, transform: 'translate3d(' + dx + 'px, 0, 0)' },
+          { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+        ],
+        { duration: 300, delay: i * 45, easing: 'cubic-bezier(0.22, 0.9, 0.24, 1)', fill: 'backwards' }
+      );
+    });
   }
 
   /* 科目选择页：多科目时先选科目，避免所有科目的题目堆在一页 */
@@ -1015,12 +1046,15 @@
     bankSec.className = 'calc-bank';
     bankSec.dataset.bank = bank.id;
 
+    var chapterIdx = 0;
     chapters.forEach(function (ch) {
       var items = bank.calculations.filter(function (c) { return (c.chapter || '') === ch.id; });
       if (!items.length) return;
+      var order = chapterIdx++;
 
       var group = document.createElement('section');
       group.className = 'calc-group';
+      group.style.setProperty('--i', String(Math.min(5, order)));
       var head = document.createElement('h3');
       head.className = 'calc-group-title';
       var hname = document.createElement('span');
@@ -1095,6 +1129,7 @@
     box.textContent = '';
 
     if (!banks.length) {
+      calcDir = 0;
       $('calcTitle').textContent = calcZoneTitle(banks);
       document.title = 'Exercises · 主观题专区';
       $('calcSub').textContent = '';
@@ -1110,20 +1145,24 @@
     if (!current) {
       document.title = 'Exercises · 主观题专区';
       renderCalcChooser(box, banks);
+      playCalcEnter();
       return;
     }
     document.title = 'Exercises · ' + calcZoneTitle([current]);
     renderCalcBankView(box, current, banks);
+    playCalcEnter();
   }
 
   // 主观题区内的「返回」：在科目详情里先回到科目选择，再返回刷题设置
   function calcBack() {
     if (allCalcBanks().length > 1 && calcBankId) {
       calcBankId = null;
+      calcDir = -1;
       renderCalcPage();
       window.scrollTo(0, 0);
       return;
     }
+    calcDir = 0;
     show('setup');
   }
 
@@ -1816,7 +1855,7 @@
 
     // 设置页：开始 / 主观题专区
     $('startBtn').addEventListener('click', function () { startQuiz(null); });
-    $('openCalcBtn').addEventListener('click', function () { calcBankId = null; show('calcPage'); });
+    $('openCalcBtn').addEventListener('click', function () { calcBankId = null; calcDir = 0; show('calcPage'); });
 
     // 刷题页
     $('exitBtn').addEventListener('click', function () { show('setup'); });
