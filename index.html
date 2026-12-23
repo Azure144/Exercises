@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ececef">
-<meta name="description" content="Exercises：多科目、纯静态的本地刷题工具，内置财务管理、统计学、税法题库，支持按章节选题与税法计算题专区；黑白配色、浅色 / 深色主题与自定义主题色。">
+<meta name="description" content="Exercises：多科目、纯静态的本地刷题工具，内置财务管理、统计学、税法、财经法规题库，支持按章节选题、选项随机打乱与主观题专区；黑白配色、浅色 / 深色主题与自定义主题色。">
 <title>Exercises</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23111113'/%3E%3Cpath d='M32 12c9 11 15 19 15 27a15 15 0 0 1-30 0c0-8 6-16 15-27Z' fill='%23fff'/%3E%3Cpath d='M25 39l5 5 9-10' fill='none' stroke='%23111113' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script src="assets/theme-init.js"></script>
@@ -169,6 +169,14 @@
         </div>
       </div>
 
+      <div class="opt-shuffle-row">
+        <div class="opt-shuffle-text">
+          <span class="label" id="shuffleOptLabel">选项随机打乱</span>
+          <span class="micro">每道题重新排列选项顺序；选项字母保持不变，解析中的选项字母仍然对应</span>
+        </div>
+        <button type="button" class="switch" id="shuffleOpt" role="switch" aria-checked="false" aria-labelledby="shuffleOptLabel"><span class="switch-knob"></span></button>
+      </div>
+
       <div class="avail" id="availHint" aria-live="polite"></div>
     </div>
 
@@ -178,8 +186,8 @@
     </button>
     <button class="btn btn-ghost btn-calc hidden" id="openCalcBtn" type="button">
       <span class="calc-ico" aria-hidden="true">∑</span>
-      <span id="calcBtnTitle">税法计算题</span>
-      <span class="calc-cnt" id="calcBtnCnt">25 题</span>
+      <span id="calcBtnTitle">主观题专区</span>
+      <span class="calc-cnt" id="calcBtnCnt">31 题</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
   </section>
@@ -217,14 +225,14 @@
     </div>
   </section>
 
-  <!-- ==================== 计算题专区（税法计算题不计入刷题，单独成区） ==================== -->
-  <section id="calcPage" class="view hidden" aria-label="计算题专区">
+  <!-- ==================== 主观题专区（计算题 / 简答题 / 案例题不计入刷题，单独成区） ==================== -->
+  <section id="calcPage" class="view hidden" aria-label="主观题专区">
     <div class="calc-top">
       <button class="icon-btn" id="calcBackBtn" type="button" aria-label="返回刷题设置" title="返回刷题设置">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
       </button>
       <div class="calc-top-text">
-        <h2 class="calc-title" id="calcTitle">税法计算题</h2>
+        <h2 class="calc-title" id="calcTitle">主观题专区</h2>
         <p class="calc-sub" id="calcSub"></p>
       </div>
     </div>
@@ -279,6 +287,7 @@
 <script src="banks/financial-management.js"></script>
 <script src="banks/statistics.js"></script>
 <script src="banks/tax-law.js"></script>
+<script src="banks/finance-law.js"></script>
 <!-- 界面与交互 -->
 <script src="assets/app.js"></script>
 </body>

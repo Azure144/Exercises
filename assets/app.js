@@ -368,6 +368,7 @@
     types: { single: true, multiple: true, judge: true },
     chapters: null, // null = 全部章节；否则为非空的已选章节 key 数组（仅单科目生效）
     order: 'random',
+    shuffleOptions: false,
     limit: 0,
     list: [],
     idx: 0,
@@ -381,7 +382,7 @@
     try {
       localStorage.setItem(CFG_KEY, JSON.stringify({
         bankId: state.bankId, types: state.types, chapters: state.chapters,
-        order: state.order, limit: state.limit
+        order: state.order, shuffleOptions: state.shuffleOptions, limit: state.limit
       }));
     } catch (e) { /* 忽略 */ }
   }
@@ -402,6 +403,7 @@
         state.chapters = null;
       }
       if (o.order === 'random' || o.order === 'order') state.order = o.order;
+      if (o.shuffleOptions === true || o.shuffleOptions === false) state.shuffleOptions = o.shuffleOptions;
       if (typeof o.limit === 'number' && isFinite(o.limit) && o.limit >= 0) state.limit = Math.min(2000, Math.floor(o.limit));
     } catch (e) { /* 忽略损坏配置 */ }
   }
@@ -705,13 +707,15 @@
    * 设置页
    * ============================================================ */
   function makeItem(q, bank) {
+    var baseOpts = q.options.map(function (o) { return { key: o.key, text: o.text }; });
     return {
       uid: bank.id + '::' + q.id,
       id: q.id,
       chapter: q.chapter || '',
       type: q.type,
       stem: q.stem,
-      options: q.options,
+      options: baseOpts,
+      baseOptions: baseOpts,
       answer: q.answer,
       note: q.note || '',
       bankId: bank.id,
@@ -738,6 +742,17 @@
       var t = a[i]; a[i] = a[j]; a[j] = t;
     }
     return a;
+  }
+
+  /* 每次开始 / 重练时按「选项随机打乱」设置重新排列选项。
+     选项字母（key）保持不变，答案解析里引用的“选项 B”等仍然对应同一选项。 */
+  function prepareItemOptions(items) {
+    items.forEach(function (item) {
+      var base = item.baseOptions || item.options || [];
+      var arr = base.map(function (o) { return { key: o.key, text: o.text }; });
+      if (state.shuffleOptions && item.type !== 'judge' && arr.length > 2) shuffle(arr);
+      item.options = arr;
+    });
   }
 
   var lastAvailKey = '';
@@ -798,13 +813,28 @@
     $$('button', seg).forEach(function (b) { b.classList.toggle('on', b.dataset.v === state.order); });
     $('limit').value = String(state.limit);
     syncLimitUI();
+    var shuffleSw = $('shuffleOpt');
+    if (shuffleSw) shuffleSw.setAttribute('aria-checked', state.shuffleOptions ? 'true' : 'false');
   }
 
   /* ============================================================
-   * 计算题专区（题库 calculations 字段；不参与刷题与统计）
+   * 主观题专区（题库 calculations 字段：计算题 / 综合题 / 简答题 / 案例题；
+   * 不参与刷题与正确率统计）
    * ============================================================ */
   function allCalcBanks() {
     return bankList().filter(function (b) { return b.calculations && b.calculations.length; });
+  }
+
+  function calcZoneTitle(list) {
+    if (list.length === 1) {
+      var b = list[0];
+      if (b.id === 'tax-law') return '税法计算题';
+      var onlyCalc = b.calculations.every(function (c) {
+        return c.kind === '计算题' || c.kind === '综合题';
+      });
+      return b.name + (onlyCalc ? '计算题' : '主观题');
+    }
+    return '主观题专区';
   }
 
   function updateCalcEntry() {
@@ -813,7 +843,7 @@
     var list = allCalcBanks();
     if (!list.length) { btn.classList.add('hidden'); return; }
     var total = list.reduce(function (s, b) { return s + b.calculations.length; }, 0);
-    $('calcBtnTitle').textContent = list.length === 1 ? list[0].name + '计算题' : '计算题专区';
+    $('calcBtnTitle').textContent = calcZoneTitle(list);
     $('calcBtnCnt').textContent = total + ' 题';
     btn.classList.remove('hidden');
   }
@@ -833,7 +863,7 @@
     var banks = allCalcBanks();
     var box = $('calcList');
     box.textContent = '';
-    var title = banks.length === 1 ? banks[0].name + '计算题' : '计算题专区';
+    var title = calcZoneTitle(banks);
     $('calcTitle').textContent = title;
     document.title = 'Exercises · ' + title;
 
@@ -846,7 +876,9 @@
       return;
     }
     var total = banks.reduce(function (s, b) { return s + b.calculations.length; }, 0);
-    $('calcSub').textContent = '共 ' + total + ' 题 · 按章节整理 · 不参与刷题与正确率统计，点击「查看答案与解析」展开';
+    $('calcSub').textContent = '共 ' + total + ' 题（' + banks.map(function (b) {
+      return b.name + ' ' + b.calculations.length + ' 题';
+    }).join(' · ') + '）· 不参与刷题与正确率统计，点击「查看答案与解析」展开';
 
     banks.forEach(function (bank) {
       var chapters = (bank.chapters && bank.chapters.length) ? bank.chapters.slice() : [{ id: '', name: '计算题' }];
@@ -970,6 +1002,7 @@
     }
     if (!items.length) { toast('没有可练习的题目'); return; }
 
+    prepareItemOptions(items);
     state.list = items;
     state.idx = 0;
     state.answers = {};
@@ -1603,7 +1636,16 @@
       });
     });
 
-    // 设置页：开始 / 计算题专区
+    // 设置页：选项随机打乱
+    $('shuffleOpt').addEventListener('click', function () {
+      state.shuffleOptions = !state.shuffleOptions;
+      syncSetupControls();
+      saveCfg();
+      pulse(this);
+      toast(state.shuffleOptions ? '已开启选项随机打乱' : '已关闭选项随机打乱');
+    });
+
+    // 设置页：开始 / 主观题专区
     $('startBtn').addEventListener('click', function () { startQuiz(null); });
     $('openCalcBtn').addEventListener('click', function () { show('calcPage'); });
 
@@ -1614,7 +1656,7 @@
     $('primaryBtn').addEventListener('click', primaryAction);
     $('finishBtn').addEventListener('click', showResult);
 
-    // 计算题专区
+    // 主观题专区
     $('calcBackBtn').addEventListener('click', function () { show('setup'); });
     $('calcBackBottomBtn').addEventListener('click', function () { show('setup'); });
 
