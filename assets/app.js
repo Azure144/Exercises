@@ -915,6 +915,7 @@
       return b.name + ' ' + b.calculations.length + ' 题';
     }).join(' · ') + '）· 不参与刷题与正确率统计，点击「查看答案与解析」展开';
 
+    var multiBank = banks.length > 1;
     banks.forEach(function (bank) {
       var chapters = (bank.chapters && bank.chapters.length) ? bank.chapters.slice() : [{ id: '', name: '计算题' }];
       var known = {};
@@ -926,6 +927,23 @@
         }
       });
 
+      // 多科目时按科目分区展示，避免不同科目的题目混在一起
+      var bankSec = document.createElement('section');
+      bankSec.className = 'calc-bank';
+      bankSec.dataset.bank = bank.id;
+      if (multiBank) {
+        var bhead = document.createElement('div');
+        bhead.className = 'calc-bank-head';
+        var bname = document.createElement('h2');
+        bname.className = 'calc-bank-name';
+        bname.textContent = bank.name;
+        var bcnt = document.createElement('span');
+        bcnt.className = 'micro';
+        bcnt.textContent = bank.calculations.length + ' 题';
+        bhead.append(bname, bcnt);
+        bankSec.appendChild(bhead);
+      }
+
       chapters.forEach(function (ch) {
         var items = bank.calculations.filter(function (c) { return (c.chapter || '') === ch.id; });
         if (!items.length) return;
@@ -935,7 +953,7 @@
         var head = document.createElement('h3');
         head.className = 'calc-group-title';
         var hname = document.createElement('span');
-        hname.textContent = (banks.length > 1 ? bank.name + ' · ' : '') + ch.name;
+        hname.textContent = ch.name;
         var hcnt = document.createElement('span');
         hcnt.className = 'micro';
         hcnt.textContent = items.length + ' 题';
@@ -988,8 +1006,9 @@
           card.appendChild(details);
           group.appendChild(card);
         });
-        box.appendChild(group);
+        bankSec.appendChild(group);
       });
+      if (bankSec.children.length) box.appendChild(bankSec);
     });
   }
 
