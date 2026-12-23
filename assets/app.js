@@ -894,15 +894,209 @@
     });
   }
 
+  // 主观题专区内当前查看的科目；null 表示停在科目选择页
+  var calcBankId = null;
+
+  function calcKinds(bank) {
+    var counts = {}, order = [];
+    bank.calculations.forEach(function (c) {
+      var k = c.kind || '计算题';
+      if (!counts[k]) { counts[k] = 0; order.push(k); }
+      counts[k]++;
+    });
+    return order.map(function (k) { return k + ' ' + counts[k]; }).join(' · ');
+  }
+
+  function calcChapterCount(bank) {
+    var map = {};
+    bank.calculations.forEach(function (c) { map[c.chapter || ''] = true; });
+    return Object.keys(map).length;
+  }
+
+  function calcBankById(banks, id) {
+    for (var i = 0; i < banks.length; i++) if (banks[i].id === id) return banks[i];
+    return null;
+  }
+
+  function setCalcBank(id) {
+    calcBankId = id;
+    renderCalcPage();
+    window.scrollTo(0, 0);
+  }
+
+  /* 科目选择页：多科目时先选科目，避免所有科目的题目堆在一页 */
+  function renderCalcChooser(box, banks) {
+    var total = banks.reduce(function (s, b) { return s + b.calculations.length; }, 0);
+    $('calcTitle').textContent = '主观题专区';
+    $('calcSub').textContent = '共 ' + total + ' 题（' + banks.map(function (b) {
+      return b.name + ' ' + b.calculations.length + ' 题';
+    }).join(' · ') + '）· 请选择要查看的科目，不参与刷题与正确率统计';
+    setCalcBackLabel('返回刷题设置');
+
+    var grid = document.createElement('div');
+    grid.className = 'calc-bank-grid';
+    banks.forEach(function (bank, i) {
+      var card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'calc-bank-card sheen';
+      card.dataset.bank = bank.id;
+      card.style.setProperty('--i', String(i));
+
+      var top = document.createElement('span');
+      top.className = 'calc-bank-card-top';
+      var name = document.createElement('span');
+      name.className = 'calc-bank-name';
+      name.textContent = bank.name;
+      var arrow = document.createElement('span');
+      arrow.className = 'calc-bank-arrow';
+      arrow.setAttribute('aria-hidden', 'true');
+      arrow.textContent = '→';
+      top.append(name, arrow);
+
+      var meta = document.createElement('span');
+      meta.className = 'calc-bank-meta';
+      meta.textContent = bank.calculations.length + ' 题 · ' + calcChapterCount(bank) + ' 个章节';
+
+      var kinds = document.createElement('span');
+      kinds.className = 'calc-bank-kinds';
+      kinds.textContent = calcKinds(bank);
+
+      card.append(top, meta, kinds);
+      card.addEventListener('click', function () { setCalcBank(bank.id); });
+      grid.appendChild(card);
+    });
+    box.appendChild(grid);
+  }
+
+  /* 单个科目的主观题列表：顶部可切换科目，下面按章节分组 */
+  function renderCalcBankView(box, bank, banks) {
+    var title = calcZoneTitle([bank]);
+    $('calcTitle').textContent = title;
+    $('calcSub').textContent = '共 ' + bank.calculations.length + ' 题 · ' + calcChapterCount(bank) +
+      ' 个章节 · 不参与刷题与正确率统计，点击「查看答案与解析」展开';
+    setCalcBackLabel(banks.length > 1 ? '返回科目选择' : '返回刷题设置');
+
+    if (banks.length > 1) {
+      var sw = document.createElement('div');
+      sw.className = 'calc-switch';
+      sw.setAttribute('role', 'group');
+      sw.setAttribute('aria-label', '切换科目');
+      banks.forEach(function (b) {
+        var chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip calc-switch-chip' + (b.id === bank.id ? ' on' : '');
+        chip.dataset.bank = b.id;
+        chip.setAttribute('aria-pressed', b.id === bank.id ? 'true' : 'false');
+        var nm = document.createElement('span');
+        nm.textContent = b.name;
+        var cnt = document.createElement('span');
+        cnt.className = 'cnt';
+        cnt.textContent = String(b.calculations.length);
+        chip.append(nm, cnt);
+        chip.addEventListener('click', function () {
+          if (b.id !== bank.id) setCalcBank(b.id);
+        });
+        sw.appendChild(chip);
+      });
+      box.appendChild(sw);
+    }
+
+    var chapters = (bank.chapters && bank.chapters.length) ? bank.chapters.slice() : [{ id: '', name: '主观题' }];
+    var known = {};
+    chapters.forEach(function (c) { known[c.id] = true; });
+    bank.calculations.forEach(function (c) {
+      if (!known[c.chapter]) {
+        known[c.chapter] = true;
+        chapters.push({ id: c.chapter, name: c.chapter || '其他' });
+      }
+    });
+
+    var bankSec = document.createElement('section');
+    bankSec.className = 'calc-bank';
+    bankSec.dataset.bank = bank.id;
+
+    chapters.forEach(function (ch) {
+      var items = bank.calculations.filter(function (c) { return (c.chapter || '') === ch.id; });
+      if (!items.length) return;
+
+      var group = document.createElement('section');
+      group.className = 'calc-group';
+      var head = document.createElement('h3');
+      head.className = 'calc-group-title';
+      var hname = document.createElement('span');
+      hname.textContent = ch.name;
+      var hcnt = document.createElement('span');
+      hcnt.className = 'micro';
+      hcnt.textContent = items.length + ' 题';
+      head.append(hname, hcnt);
+      group.appendChild(head);
+
+      items.forEach(function (c, idx) {
+        var card = document.createElement('article');
+        card.className = 'calc-card';
+
+        var meta = document.createElement('div');
+        meta.className = 'calc-meta';
+        var kind = document.createElement('span');
+        kind.className = 'tag calc-kind';
+        kind.textContent = c.kind || '计算题';
+        var no = document.createElement('span');
+        no.className = 'calc-no';
+        no.textContent = '第 ' + (idx + 1) + ' 题';
+        meta.append(kind, no);
+        card.appendChild(meta);
+
+        var stem = document.createElement('div');
+        stem.className = 'calc-stem';
+        fillCalcParagraphs(stem, c.stem);
+        card.appendChild(stem);
+
+        var details = document.createElement('details');
+        details.className = 'calc-ans';
+        var summary = document.createElement('summary');
+        var sc = document.createElement('span');
+        sc.className = 'when-closed';
+        sc.textContent = '查看答案与解析';
+        var so = document.createElement('span');
+        so.className = 'when-open';
+        so.textContent = '收起答案与解析';
+        summary.append(sc, so);
+        details.appendChild(summary);
+
+        var sol = document.createElement('div');
+        sol.className = 'calc-solution';
+        var st = document.createElement('div');
+        st.className = 'calc-solution-title';
+        st.textContent = '答案与解析';
+        sol.appendChild(st);
+        var body = document.createElement('div');
+        body.className = 'calc-solution-body';
+        fillCalcParagraphs(body, c.solution);
+        sol.appendChild(body);
+        details.appendChild(sol);
+        card.appendChild(details);
+        group.appendChild(card);
+      });
+      bankSec.appendChild(group);
+    });
+    if (bankSec.children.length) box.appendChild(bankSec);
+  }
+
+  function setCalcBackLabel(label) {
+    var btn = $('calcBackBtn');
+    if (!btn) return;
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('title', label);
+  }
+
   function renderCalcPage() {
     var banks = allCalcBanks();
     var box = $('calcList');
     box.textContent = '';
-    var title = calcZoneTitle(banks);
-    $('calcTitle').textContent = title;
-    document.title = 'Exercises · ' + title;
 
     if (!banks.length) {
+      $('calcTitle').textContent = calcZoneTitle(banks);
+      document.title = 'Exercises · 主观题专区';
       $('calcSub').textContent = '';
       var empty = document.createElement('div');
       empty.className = 'glass card empty';
@@ -910,106 +1104,27 @@
       box.appendChild(empty);
       return;
     }
-    var total = banks.reduce(function (s, b) { return s + b.calculations.length; }, 0);
-    $('calcSub').textContent = '共 ' + total + ' 题（' + banks.map(function (b) {
-      return b.name + ' ' + b.calculations.length + ' 题';
-    }).join(' · ') + '）· 不参与刷题与正确率统计，点击「查看答案与解析」展开';
 
-    var multiBank = banks.length > 1;
-    banks.forEach(function (bank) {
-      var chapters = (bank.chapters && bank.chapters.length) ? bank.chapters.slice() : [{ id: '', name: '计算题' }];
-      var known = {};
-      chapters.forEach(function (c) { known[c.id] = true; });
-      bank.calculations.forEach(function (c) {
-        if (!known[c.chapter]) {
-          known[c.chapter] = true;
-          chapters.push({ id: c.chapter, name: c.chapter || '其他' });
-        }
-      });
+    var current = banks.length > 1 ? calcBankById(banks, calcBankId) : banks[0];
 
-      // 多科目时按科目分区展示，避免不同科目的题目混在一起
-      var bankSec = document.createElement('section');
-      bankSec.className = 'calc-bank';
-      bankSec.dataset.bank = bank.id;
-      if (multiBank) {
-        var bhead = document.createElement('div');
-        bhead.className = 'calc-bank-head';
-        var bname = document.createElement('h2');
-        bname.className = 'calc-bank-name';
-        bname.textContent = bank.name;
-        var bcnt = document.createElement('span');
-        bcnt.className = 'micro';
-        bcnt.textContent = bank.calculations.length + ' 题';
-        bhead.append(bname, bcnt);
-        bankSec.appendChild(bhead);
-      }
+    if (!current) {
+      document.title = 'Exercises · 主观题专区';
+      renderCalcChooser(box, banks);
+      return;
+    }
+    document.title = 'Exercises · ' + calcZoneTitle([current]);
+    renderCalcBankView(box, current, banks);
+  }
 
-      chapters.forEach(function (ch) {
-        var items = bank.calculations.filter(function (c) { return (c.chapter || '') === ch.id; });
-        if (!items.length) return;
-
-        var group = document.createElement('section');
-        group.className = 'calc-group';
-        var head = document.createElement('h3');
-        head.className = 'calc-group-title';
-        var hname = document.createElement('span');
-        hname.textContent = ch.name;
-        var hcnt = document.createElement('span');
-        hcnt.className = 'micro';
-        hcnt.textContent = items.length + ' 题';
-        head.append(hname, hcnt);
-        group.appendChild(head);
-
-        items.forEach(function (c, idx) {
-          var card = document.createElement('article');
-          card.className = 'calc-card';
-
-          var meta = document.createElement('div');
-          meta.className = 'calc-meta';
-          var kind = document.createElement('span');
-          kind.className = 'tag calc-kind';
-          kind.textContent = c.kind || '计算题';
-          var no = document.createElement('span');
-          no.className = 'calc-no';
-          no.textContent = '第 ' + (idx + 1) + ' 题';
-          meta.append(kind, no);
-          card.appendChild(meta);
-
-          var stem = document.createElement('div');
-          stem.className = 'calc-stem';
-          fillCalcParagraphs(stem, c.stem);
-          card.appendChild(stem);
-
-          var details = document.createElement('details');
-          details.className = 'calc-ans';
-          var summary = document.createElement('summary');
-          var sc = document.createElement('span');
-          sc.className = 'when-closed';
-          sc.textContent = '查看答案与解析';
-          var so = document.createElement('span');
-          so.className = 'when-open';
-          so.textContent = '收起答案与解析';
-          summary.append(sc, so);
-          details.appendChild(summary);
-
-          var sol = document.createElement('div');
-          sol.className = 'calc-solution';
-          var st = document.createElement('div');
-          st.className = 'calc-solution-title';
-          st.textContent = '答案与解析';
-          sol.appendChild(st);
-          var body = document.createElement('div');
-          body.className = 'calc-solution-body';
-          fillCalcParagraphs(body, c.solution);
-          sol.appendChild(body);
-          details.appendChild(sol);
-          card.appendChild(details);
-          group.appendChild(card);
-        });
-        bankSec.appendChild(group);
-      });
-      if (bankSec.children.length) box.appendChild(bankSec);
-    });
+  // 主观题区内的「返回」：在科目详情里先回到科目选择，再返回刷题设置
+  function calcBack() {
+    if (allCalcBanks().length > 1 && calcBankId) {
+      calcBankId = null;
+      renderCalcPage();
+      window.scrollTo(0, 0);
+      return;
+    }
+    show('setup');
   }
 
   /* ============================================================
@@ -1609,7 +1724,7 @@
       return;
     }
     if (currentView === 'calcPage') {
-      if (e.key === 'Escape') { e.preventDefault(); show('setup'); }
+      if (e.key === 'Escape') { e.preventDefault(); calcBack(); }
       return;
     }
     if (currentView !== 'quiz') return;
@@ -1701,7 +1816,7 @@
 
     // 设置页：开始 / 主观题专区
     $('startBtn').addEventListener('click', function () { startQuiz(null); });
-    $('openCalcBtn').addEventListener('click', function () { show('calcPage'); });
+    $('openCalcBtn').addEventListener('click', function () { calcBankId = null; show('calcPage'); });
 
     // 刷题页
     $('exitBtn').addEventListener('click', function () { show('setup'); });
@@ -1711,7 +1826,7 @@
     $('finishBtn').addEventListener('click', showResult);
 
     // 主观题专区
-    $('calcBackBtn').addEventListener('click', function () { show('setup'); });
+    $('calcBackBtn').addEventListener('click', calcBack);
     $('calcBackBottomBtn').addEventListener('click', function () { show('setup'); });
 
     // 结果页
