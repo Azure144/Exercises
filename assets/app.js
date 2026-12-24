@@ -320,6 +320,23 @@
     clearTimeout(busyTimer);
     busyTimer = setTimeout(function () { root.classList.remove('perf-busy'); }, ms || 420);
   }
+  /* 滚动期间暂停背景色块 / 卡片流光等常驻动画：
+     长题作答后卡片变高，玻璃模糊在静态背景下可复用缓存，避免滚动时逐帧重算模糊导致掉帧 */
+  var scrollPerfTimer = 0;
+  function wakeScrollPerf() {
+    var root = document.documentElement;
+    if (!scrollPerfTimer) root.classList.add('perf-scrolling');
+    clearTimeout(scrollPerfTimer);
+    scrollPerfTimer = setTimeout(function () {
+      scrollPerfTimer = 0;
+      root.classList.remove('perf-scrolling');
+    }, 160);
+  }
+  function bindScrollPerf() {
+    window.addEventListener('scroll', wakeScrollPerf, { passive: true });
+    window.addEventListener('wheel', wakeScrollPerf, { passive: true });
+    window.addEventListener('touchmove', wakeScrollPerf, { passive: true });
+  }
   function nudge(el) {
     if (!el || reduceMotion || !el.animate) return;
     el.animate(
@@ -364,7 +381,7 @@
    * 刷题配置（localStorage，仅保存偏好，不保存题库）
    * ============================================================ */
   var state = {
-    bankIds: [], // 已选科目 id（可多选，至少保留 1 个）
+    bankIds: [], // null = 全部混合（与 chapters 的「全部章节」同理）；否则为已选科目 id 数组
     types: { single: true, multiple: true, judge: true },
     chapters: null, // null = 全部章节；否则为非空的已选章节 key 数组（仅单科目生效）
     order: 'random',
@@ -381,7 +398,7 @@
   function saveCfg() {
     try {
       localStorage.setItem(CFG_KEY, JSON.stringify({
-        bankIds: state.bankIds.slice(), types: state.types, chapters: state.chapters,
+        bankIds: state.bankIds === null ? null : state.bankIds.slice(), types: state.types, chapters: state.chapters,
         order: state.order, shuffleOptions: state.shuffleOptions, limit: state.limit
       }));
     } catch (e) { /* 忽略 */ }
@@ -390,15 +407,15 @@
     try {
       var o = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
       if (!o || typeof o !== 'object') return;
-      // 兼容旧配置：bankId 为单科目 id 或 'all'；新配置为 bankIds 数组
-      if (Array.isArray(o.bankIds)) {
+      // bankIds === null 表示「全部混合」；数组表示具体所选科目；兼容旧配置 bankId: 'all' / 单科 id
+      if (o.bankIds === null) {
+        state.bankIds = null;
+      } else if (Array.isArray(o.bankIds)) {
         state.bankIds = o.bankIds.filter(function (id, i, a) {
           return typeof id === 'string' && id && a.indexOf(id) === i;
         });
       } else if (typeof o.bankId === 'string' && o.bankId) {
-        state.bankIds = o.bankId === 'all'
-          ? bankList().map(function (b) { return b.id; })
-          : [o.bankId];
+        state.bankIds = o.bankId === 'all' ? null : [o.bankId];
       }
       if (o.types && typeof o.types === 'object') {
         TYPE_ORDER.forEach(function (k) { if (typeof o.types[k] === 'boolean') state.types[k] = o.types[k]; });
@@ -421,7 +438,9 @@
    * 科目 / 题型选择
    * ============================================================ */
   function activeBanks() {
-    return bankList().filter(function (b) { return state.bankIds.indexOf(b.id) >= 0; });
+    var banks = bankList();
+    if (state.bankIds === null) return banks.slice(); // 全部混合
+    return banks.filter(function (b) { return state.bankIds.indexOf(b.id) >= 0; });
   }
   function singleBank() {
     var act = activeBanks();
@@ -475,11 +494,15 @@
   }
   function normalizeBankSel() {
     var banks = bankList();
-    if (!banks.length) { state.bankIds = []; return; }
+    if (!banks.length) { state.bankIds = null; return; }
+    if (state.bankIds === null) return; // 全部混合模式
+    if (!Array.isArray(state.bankIds)) state.bankIds = [];
     var valid = state.bankIds.filter(function (id, i, a) {
       return banks.some(function (b) { return b.id === id; }) && a.indexOf(id) === i;
     });
     if (!valid.length) valid = [banks[0].id];
+    // 选满全部科目时收敛为「全部混合」模式，与章节「全部章节」逻辑一致
+    if (valid.length === banks.length) { state.bankIds = null; return; }
     // 按题库声明顺序保存，保证统计与展示顺序稳定
     state.bankIds = banks.map(function (b) { return b.id; }).filter(function (id) {
       return valid.indexOf(id) >= 0;
@@ -519,8 +542,9 @@
       return;
     }
     var act = activeBanks();
+    var allMode = state.bankIds === null;
     $('bankHint').textContent = banks.length > 1
-      ? '已选 ' + act.length + ' / ' + banks.length + ' 个科目 · 可多选'
+      ? (allMode ? '全部 ' + banks.length + ' 个科目 · 可多选' : '已选 ' + act.length + ' / ' + banks.length + ' 个科目 · 可多选')
       : banks.length + ' 个科目';
 
     if (banks.length > 1) {
@@ -528,39 +552,46 @@
         id: 'all', mix: true, name: '全部混合',
         total: banks.reduce(function (s, b) { return s + b.questions.length; }, 0)
       };
-      box.appendChild(bankChipEl(all, act.length === banks.length));
+      // 「全部混合」模式下只高亮该芯片，其它科目呈未选状态（与「全部章节」同理）
+      box.appendChild(bankChipEl(all, allMode));
     }
     banks.forEach(function (b) {
-      box.appendChild(bankChipEl({ id: b.id, name: b.name, total: b.questions.length }, state.bankIds.indexOf(b.id) >= 0));
+      var on = banks.length === 1 ? true : (!allMode && state.bankIds.indexOf(b.id) >= 0);
+      box.appendChild(bankChipEl({ id: b.id, name: b.name, total: b.questions.length }, on));
     });
   }
 
-  /* 科目可多选：点已选科目取消、点未选科目追加，至少保留 1 个；
-     在「全部混合」状态下点单个科目 = 只选该科；点「全部混合」= 全选 */
+  /* 科目选择与章节范围同一套逻辑：
+     - 全部混合模式（state.bankIds === null）下只高亮「全部混合」，点某科 = 只选该科；
+     - 普通多选：点已选科目取消、点未选科目追加，至少保留 1 个；
+       选满全部科目时自动回到「全部混合」，点「全部混合」直接进入全部混合 */
   function selectBank(id) {
     var banks = bankList();
     if (!banks.length) return;
     normalizeBankSel();
     var allIds = banks.map(function (b) { return b.id; });
+    var allMode = state.bankIds === null;
     var cur = activeBanks().map(function (b) { return b.id; });
-    var next;
     if (id === 'all') {
-      if (cur.length === allIds.length) {
+      if (allMode) {
         pulse($('bankChips').querySelector('.bank-chip.mix'));
         return;
       }
-      next = allIds.slice();
-    } else if (cur.length === allIds.length) {
-      next = [id];
+      state.bankIds = null;
+    } else if (allMode) {
+      state.bankIds = [id];
     } else if (cur.length === 1 && cur[0] === id) {
       pulse($('bankChips').querySelector('.bank-chip.on'));
       return;
-    } else if (cur.indexOf(id) >= 0) {
-      next = cur.filter(function (x) { return x !== id; });
     } else {
-      next = cur.concat([id]);
+      var next = cur.indexOf(id) >= 0
+        ? cur.filter(function (x) { return x !== id; })
+        : cur.concat([id]);
+      if (!next.length) next = cur.slice();
+      state.bankIds = next.length === allIds.length
+        ? null
+        : allIds.filter(function (x) { return next.indexOf(x) >= 0; });
     }
-    state.bankIds = allIds.filter(function (x) { return next.indexOf(x) >= 0; });
     state.chapters = null;
     renderBankChips();
     renderChapterChips();
@@ -568,7 +599,8 @@
     refreshTypeChips();
     updateSetupUI();
     saveCfg();
-    var chip = $('bankChips').querySelector('.bank-chip[data-bank="' + id + '"]');
+    var pulseId = state.bankIds === null ? 'all' : id;
+    var chip = $('bankChips').querySelector('.bank-chip[data-bank="' + pulseId + '"]');
     pulse(chip);
   }
 
@@ -721,7 +753,7 @@
     var act = activeBanks();
     var totalQ = act.reduce(function (s, b) { return s + b.questions.length; }, 0);
     if (act.length > 1) {
-      var allSel = act.length === banks.length;
+      var allSel = state.bankIds === null;
       sub.innerHTML = '<b>' + (allSel ? '全部混合' : '多科目混合') + '</b> · ' + act.length + ' 个科目 · 共 ' + totalQ + ' 题';
       document.title = 'Exercises · ' + (allSel ? '全部科目' : act.map(function (b) { return b.name; }).join(' + '));
     } else if (act[0]) {
@@ -839,7 +871,7 @@
     var counts = { single: 0, multiple: 0, judge: 0 };
     pool.forEach(function (item) { counts[item.type] = (counts[item.type] || 0) + 1; });
     var lim = state.limit;
-    var key = state.bankIds.join(',') + '|' + n + '|' + lim + '|' + TYPE_ORDER.map(function (t) { return state.types[t] ? 1 : 0; }).join('') +
+    var key = (state.bankIds === null ? 'all' : state.bankIds.join(',')) + '|' + n + '|' + lim + '|' + TYPE_ORDER.map(function (t) { return state.types[t] ? 1 : 0; }).join('') +
       '|' + (chapterMode ? picked.join(',') : '');
     startBtn.disabled = n === 0;
 
@@ -2231,6 +2263,7 @@
     });
 
     document.addEventListener('keydown', onKeyDown);
+    bindScrollPerf();
   }
 
   function init() {

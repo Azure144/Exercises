@@ -325,7 +325,10 @@ html.no-flow .bg .tint { opacity: 1; }
 /* 视图 / 题目切换期间暂停背景与装饰动画，避免与玻璃模糊叠加掉帧 */
 html.perf-busy .bg .blob,
 html.perf-busy .card::after,
-html.perf-busy .avail .pulse-dot::after { animation-play-state: paused; }
+html.perf-busy .avail .pulse-dot::after,
+html.perf-scrolling .bg .blob,
+html.perf-scrolling .card::after,
+html.perf-scrolling .avail .pulse-dot::after { animation-play-state: paused; }
 
 /* ---------------- 布局 ---------------- */
 .wrap { max-width: 880px; margin: 0 auto; padding: 28px 24px 72px; }
