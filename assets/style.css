@@ -1315,6 +1315,78 @@ input[type="number"]:focus {
   font-variant-numeric: tabular-nums;
 }
 .cnt-pill:empty { display: none; }
+.cnt-pill.neutral { background: var(--chip-bg); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--chip-brd); font-weight: 650; }
+/* 结果页：科目 / 章节统计 */
+.bk-subject, .rv-subject { min-width: 0; }
+.bk-subject {
+  padding: 14px 16px; border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--surface-brd);
+  box-shadow: inset 0 1px 0 var(--sheen-border), 0 10px 22px -20px rgba(0, 0, 0, 0.45);
+  margin-bottom: 10px;
+  animation: riseIn 0.48s var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 55ms + 80ms);
+}
+.bk-subject:last-child { margin-bottom: 0; }
+.bk-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 12px; margin-bottom: 10px; }
+.bk-name { display: inline-flex; align-items: center; gap: 7px; font-size: 14.5px; font-weight: 760; color: var(--ink); }
+.bk-name::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--brand); flex: none; }
+.bk-meta { margin-left: auto; font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.bk-meta b { font-weight: 750; }
+.bk-meta .ok { color: var(--ok-text); }
+.bk-meta .err { color: var(--err-text); }
+.bk-chapters { display: flex; flex-direction: column; gap: 6px; }
+.bk-chapter {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 8px 11px; border-radius: 13px;
+  background: var(--chip-bg);
+  border: 1px solid var(--chip-brd);
+  font-size: 12.5px;
+}
+.bk-ch-name { flex: 1; min-width: 110px; font-weight: 650; color: var(--ink-2); overflow-wrap: anywhere; }
+.bk-ch-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-left: auto; }
+.bk-tag {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 700; line-height: 1.45; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.bk-tag.err { color: var(--err-text); background: var(--err-bg); box-shadow: inset 0 0 0 1px var(--err-line); }
+.bk-tag.ok { color: var(--ok-text); background: var(--ok-bg); box-shadow: inset 0 0 0 1px var(--ok-line); }
+.bk-tag.muted { color: var(--ink-3); background: var(--surface); box-shadow: inset 0 0 0 1px var(--surface-brd); }
+/* 结果页：按科目的答题回顾 */
+.rv-subject { margin-bottom: 16px; }
+.rv-subject:last-child { margin-bottom: 0; }
+.rv-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 9px; }
+.rv-name { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 760; color: var(--ink); }
+.rv-name::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--brand); flex: none; }
+.rv-meta { margin-left: auto; font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rv-group { margin-bottom: 8px; }
+.rv-group:last-child { margin-bottom: 0; }
+.rv-group > summary {
+  display: flex; align-items: center; gap: 7px;
+  padding: 9px 13px; border-radius: 14px;
+  list-style: none; cursor: pointer; user-select: none;
+  background: var(--surface);
+  border: 1px solid var(--surface-brd);
+  box-shadow: inset 0 1px 0 var(--sheen-border);
+  font-size: 13px; font-weight: 650; color: var(--ink-2);
+  transition: background 0.22s ease, color 0.22s ease, transform 0.22s var(--spring);
+}
+.rv-group > summary::-webkit-details-marker { display: none; }
+.rv-group > summary:hover { background: var(--chip-hover); color: var(--ink); }
+.rv-group > summary:active { transform: scale(0.99); }
+.rv-group > summary::after {
+  content: ""; margin-left: 7px; width: 7px; height: 7px; flex: none;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: rotate(45deg); opacity: 0.6;
+  transition: transform 0.24s var(--ease);
+}
+.rv-group[open] > summary::after { transform: rotate(-135deg); }
+.rv-tag { padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 750; line-height: 1.5; }
+.rv-tag.err { color: var(--err-text); background: var(--err-bg); box-shadow: inset 0 0 0 1px var(--err-line); }
+.rv-tag.ok { color: var(--ok-text); background: var(--ok-bg); box-shadow: inset 0 0 0 1px var(--ok-line); }
+.rv-count { font-size: 12px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rv-list { display: flex; flex-direction: column; padding-top: 9px; }
 .mistake {
   padding: 15px 16px; border-radius: 18px;
   background: var(--surface);
@@ -1326,16 +1398,6 @@ input[type="number"]:focus {
 }
 .mistake:last-child { margin-bottom: 0; }
 .mistake .q { font-size: 14px; font-weight: 650; line-height: 1.68; margin-bottom: 9px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.m-bank {
-  display: inline-flex; align-items: center; gap: 5px;
-  margin-right: 7px; padding: 1px 9px; vertical-align: 1px;
-  border-radius: 999px;
-  font-size: 11.5px; font-weight: 650;
-  background: color-mix(in srgb, var(--brand) 11%, transparent);
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 24%, transparent);
-}
-.m-bank::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
 .mistake .a { display: flex; flex-wrap: wrap; gap: 7px 16px; font-size: 13px; color: var(--ink-3); align-items: center; }
 .mistake .a .bad {
   display: inline-block; margin-left: 3px; padding: 1px 9px; border-radius: 999px;
@@ -1352,8 +1414,6 @@ input[type="number"]:focus {
   border: 1px dashed color-mix(in srgb, var(--ink) 18%, transparent);
   text-align: center;
 }
-.empty.ok { color: var(--ok-text); background: var(--ok-bg); border-color: var(--ok-line); border-style: solid; font-weight: 650; }
-.empty-ico { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--ok-solid); color: var(--on-ok); font-size: 12px; font-weight: 800; }
 
 /* ---------------- Toast ---------------- */
 .toast {
@@ -1417,6 +1477,9 @@ input[type="number"]:focus {
   .calc-list { gap: 18px; }
   .calc-bank-grid { grid-template-columns: 1fr; gap: 10px; }
   .calc-bank-card { padding: 16px 18px; border-radius: 20px; }
+  .bk-subject { padding: 12px 12px; border-radius: 16px; }
+  .bk-chapter { padding: 7px 9px; }
+  .bk-ch-name { min-width: 90px; }
   .calc-bank-name { font-size: 16px; }
   .calc-bank-name::before { height: 15px; }
   .calc-switch { margin-bottom: -4px; }

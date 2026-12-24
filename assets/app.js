@@ -364,7 +364,7 @@
    * 刷题配置（localStorage，仅保存偏好，不保存题库）
    * ============================================================ */
   var state = {
-    bankId: '',
+    bankIds: [], // 已选科目 id（可多选，至少保留 1 个）
     types: { single: true, multiple: true, judge: true },
     chapters: null, // null = 全部章节；否则为非空的已选章节 key 数组（仅单科目生效）
     order: 'random',
@@ -381,7 +381,7 @@
   function saveCfg() {
     try {
       localStorage.setItem(CFG_KEY, JSON.stringify({
-        bankId: state.bankId, types: state.types, chapters: state.chapters,
+        bankIds: state.bankIds.slice(), types: state.types, chapters: state.chapters,
         order: state.order, shuffleOptions: state.shuffleOptions, limit: state.limit
       }));
     } catch (e) { /* 忽略 */ }
@@ -390,7 +390,16 @@
     try {
       var o = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
       if (!o || typeof o !== 'object') return;
-      if (typeof o.bankId === 'string') state.bankId = o.bankId;
+      // 兼容旧配置：bankId 为单科目 id 或 'all'；新配置为 bankIds 数组
+      if (Array.isArray(o.bankIds)) {
+        state.bankIds = o.bankIds.filter(function (id, i, a) {
+          return typeof id === 'string' && id && a.indexOf(id) === i;
+        });
+      } else if (typeof o.bankId === 'string' && o.bankId) {
+        state.bankIds = o.bankId === 'all'
+          ? bankList().map(function (b) { return b.id; })
+          : [o.bankId];
+      }
       if (o.types && typeof o.types === 'object') {
         TYPE_ORDER.forEach(function (k) { if (typeof o.types[k] === 'boolean') state.types[k] = o.types[k]; });
       }
@@ -412,14 +421,13 @@
    * 科目 / 题型选择
    * ============================================================ */
   function activeBanks() {
-    if (state.bankId === 'all') return bankList();
-    return bankList().filter(function (b) { return b.id === state.bankId; });
+    return bankList().filter(function (b) { return state.bankIds.indexOf(b.id) >= 0; });
   }
   function singleBank() {
-    if (state.bankId === 'all') return null;
     var act = activeBanks();
     return act.length === 1 ? act[0] : null;
   }
+  function multiBankMode() { return activeBanks().length > 1; }
   /* ============================================================
    * 章节
    * 题库可在 bank.chapters 声明章节（[{ id, name }]），每题用 q.chapter 指向章节 id；
@@ -467,21 +475,22 @@
   }
   function normalizeBankSel() {
     var banks = bankList();
-    if (!banks.length) { state.bankId = ''; return; }
-    if (state.bankId === 'all') {
-      if (banks.length < 2) { state.bankId = banks[0].id; state.chapters = null; }
-      return;
-    }
-    if (!banks.some(function (b) { return b.id === state.bankId; })) {
-      state.bankId = banks[0].id;
-      state.chapters = null;
-    }
+    if (!banks.length) { state.bankIds = []; return; }
+    var valid = state.bankIds.filter(function (id, i, a) {
+      return banks.some(function (b) { return b.id === id; }) && a.indexOf(id) === i;
+    });
+    if (!valid.length) valid = [banks[0].id];
+    // 按题库声明顺序保存，保证统计与展示顺序稳定
+    state.bankIds = banks.map(function (b) { return b.id; }).filter(function (id) {
+      return valid.indexOf(id) >= 0;
+    });
   }
 
   function bankChipEl(bank, on) {
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'chip bank-chip' + (bank.mix ? ' mix' : '') + (on ? ' on' : '');
+    btn.dataset.bank = bank.id;
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
 
     var dot = document.createElement('span');
@@ -509,27 +518,49 @@
       $('bankHint').textContent = '';
       return;
     }
-    $('bankHint').textContent = banks.length + ' 个科目';
+    var act = activeBanks();
+    $('bankHint').textContent = banks.length > 1
+      ? '已选 ' + act.length + ' / ' + banks.length + ' 个科目 · 可多选'
+      : banks.length + ' 个科目';
 
     if (banks.length > 1) {
       var all = {
         id: 'all', mix: true, name: '全部混合',
         total: banks.reduce(function (s, b) { return s + b.questions.length; }, 0)
       };
-      box.appendChild(bankChipEl(all, state.bankId === 'all'));
+      box.appendChild(bankChipEl(all, act.length === banks.length));
     }
     banks.forEach(function (b) {
-      box.appendChild(bankChipEl({ id: b.id, name: b.name, total: b.questions.length }, state.bankId === b.id));
+      box.appendChild(bankChipEl({ id: b.id, name: b.name, total: b.questions.length }, state.bankIds.indexOf(b.id) >= 0));
     });
   }
 
+  /* 科目可多选：点已选科目取消、点未选科目追加，至少保留 1 个；
+     在「全部混合」状态下点单个科目 = 只选该科；点「全部混合」= 全选 */
   function selectBank(id) {
-    if (state.bankId === id) {
-      var onChip = $('bankChips').querySelector('.bank-chip.on');
-      pulse(onChip);
+    var banks = bankList();
+    if (!banks.length) return;
+    normalizeBankSel();
+    var allIds = banks.map(function (b) { return b.id; });
+    var cur = activeBanks().map(function (b) { return b.id; });
+    var next;
+    if (id === 'all') {
+      if (cur.length === allIds.length) {
+        pulse($('bankChips').querySelector('.bank-chip.mix'));
+        return;
+      }
+      next = allIds.slice();
+    } else if (cur.length === allIds.length) {
+      next = [id];
+    } else if (cur.length === 1 && cur[0] === id) {
+      pulse($('bankChips').querySelector('.bank-chip.on'));
       return;
+    } else if (cur.indexOf(id) >= 0) {
+      next = cur.filter(function (x) { return x !== id; });
+    } else {
+      next = cur.concat([id]);
     }
-    state.bankId = id;
+    state.bankIds = allIds.filter(function (x) { return next.indexOf(x) >= 0; });
     state.chapters = null;
     renderBankChips();
     renderChapterChips();
@@ -537,13 +568,8 @@
     refreshTypeChips();
     updateSetupUI();
     saveCfg();
-    var chip = $('bankChips').querySelector('.bank-chip.on');
-    if (chip && !reduceMotion && chip.animate) {
-      chip.animate(
-        [{ transform: 'scale(0.94)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }],
-        { duration: 360, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
-      );
-    }
+    var chip = $('bankChips').querySelector('.bank-chip[data-bank="' + id + '"]');
+    pulse(chip);
   }
 
   function findChapterChip(pred) {
@@ -694,9 +720,10 @@
     }
     var act = activeBanks();
     var totalQ = act.reduce(function (s, b) { return s + b.questions.length; }, 0);
-    if (state.bankId === 'all') {
-      sub.innerHTML = '<b>全部混合</b> · ' + act.length + ' 个科目 · 共 ' + totalQ + ' 题';
-      document.title = 'Exercises · 全部科目';
+    if (act.length > 1) {
+      var allSel = act.length === banks.length;
+      sub.innerHTML = '<b>' + (allSel ? '全部混合' : '多科目混合') + '</b> · ' + act.length + ' 个科目 · 共 ' + totalQ + ' 题';
+      document.title = 'Exercises · ' + (allSel ? '全部科目' : act.map(function (b) { return b.name; }).join(' + '));
     } else if (act[0]) {
       sub.innerHTML = '<b>' + esc(act[0].name) + '</b> · 共 ' + act[0].questions.length + ' 题';
       document.title = 'Exercises · ' + act[0].name;
@@ -725,9 +752,9 @@
   }
   function buildPool() {
     var items = [];
-    var mixed = state.bankId === 'all';
+    var mixed = multiBankMode();
     activeBanks().forEach(function (b) {
-      // 单科目且声明了多个章节时按章节筛选；全部混合时不筛选章节
+      // 单科目且声明了多个章节时按章节筛选；多科目混合时不筛选章节
       var filter = (!mixed && chapterChoosable(b)) ? selectedChapterKeys(b) : null;
       b.questions.forEach(function (q) {
         if (!state.types[q.type]) return;
@@ -812,7 +839,7 @@
     var counts = { single: 0, multiple: 0, judge: 0 };
     pool.forEach(function (item) { counts[item.type] = (counts[item.type] || 0) + 1; });
     var lim = state.limit;
-    var key = state.bankId + '|' + n + '|' + lim + '|' + TYPE_ORDER.map(function (t) { return state.types[t] ? 1 : 0; }).join('') +
+    var key = state.bankIds.join(',') + '|' + n + '|' + lim + '|' + TYPE_ORDER.map(function (t) { return state.types[t] ? 1 : 0; }).join('') +
       '|' + (chapterMode ? picked.join(',') : '');
     startBtn.disabled = n === 0;
 
@@ -1563,7 +1590,7 @@
 
     var bankTag = $('qBankTag');
     bankTag.textContent = item.bankName;
-    bankTag.classList.toggle('hidden', state.bankId !== 'all');
+    bankTag.classList.toggle('hidden', !multiBankMode());
 
     $('qId').textContent = '题号 ' + item.id;
     $('stem').textContent = item.stem;
@@ -1707,64 +1734,248 @@
     $('redoWrongBtn').classList.toggle('hidden', wrong.length === 0);
     $('redoWrongLabel').textContent = '重练错题（' + wrong.length + '）';
 
-    // 错题回顾
-    var box = $('mistakes');
-    box.innerHTML = '';
-    $('mistakeCnt').textContent = wrong.length ? wrong.length + ' 题' : '';
+    renderResultBreakdown(list, done, right);
+    renderResultReview(done, right, wrong);
+  }
+
+  /* 结果页：按科目 / 章节汇总对错与未答数量 */
+  function chapterNameOf(bank, key) {
+    if (bank && bank.chapters) {
+      for (var i = 0; i < bank.chapters.length; i++) {
+        if (bank.chapters[i].id === key) return bank.chapters[i].name;
+      }
+    }
+    if (!key) return (bank && bank.chapters && bank.chapters.length) ? '其他' : '未分章节';
+    return key;
+  }
+
+  function groupItemsByBank(list) {
+    var map = {};
+    list.forEach(function (item) {
+      if (!map[item.bankId]) map[item.bankId] = { bankId: item.bankId, bankName: item.bankName, items: [] };
+      map[item.bankId].items.push(item);
+    });
+    var order = bankList().map(function (b) { return b.id; });
+    return Object.keys(map).map(function (id) { return map[id]; }).sort(function (a, b) {
+      var ia = order.indexOf(a.bankId), ib = order.indexOf(b.bankId);
+      if (ia < 0) ia = 9999;
+      if (ib < 0) ib = 9999;
+      return ia - ib;
+    });
+  }
+
+  function bankById(id) {
+    var list = bankList();
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  function renderResultBreakdown(list, done, right) {
+    var card = $('breakdownCard');
+    var box = $('breakdown');
+    box.textContent = '';
+    if (!done.length) {
+      card.classList.add('hidden');
+      $('breakdownCnt').textContent = '';
+      return;
+    }
+    card.classList.remove('hidden');
+    $('breakdownCnt').textContent = '已答 ' + done.length + ' / ' + list.length + ' 题';
+    var doneMap = {}, rightMap = {};
+    done.forEach(function (it) { doneMap[it.uid] = true; });
+    right.forEach(function (it) { rightMap[it.uid] = true; });
+
+    var groups = groupItemsByBank(list);
+    groups.forEach(function (g, gi) {
+      var bank = bankById(g.bankId);
+      var chOrder = (bank && bank.chapters ? bank.chapters : []).map(function (c) { return c.id; });
+      var chMap = {};
+      var chKeys = [];
+      var gDone = 0, gRight = 0, gWrong = 0;
+      g.items.forEach(function (it) {
+        var key = it.chapter || '';
+        if (!chMap[key]) {
+          chMap[key] = { key: key, total: 0, done: 0, right: 0, wrong: 0 };
+          chKeys.push(key);
+        }
+        var c = chMap[key];
+        c.total++;
+        if (doneMap[it.uid]) {
+          c.done++;
+          gDone++;
+          if (rightMap[it.uid]) { c.right++; gRight++; } else { c.wrong++; gWrong++; }
+        }
+      });
+      chKeys.sort(function (a, b) {
+        var ia = chOrder.indexOf(a), ib = chOrder.indexOf(b);
+        if (ia < 0) ia = 9999;
+        if (ib < 0) ib = 9999;
+        return ia - ib;
+      });
+
+      var sub = document.createElement('section');
+      sub.className = 'bk-subject';
+      sub.dataset.bank = g.bankId;
+      sub.style.setProperty('--i', String(Math.min(gi, 8)));
+
+      var head = document.createElement('div');
+      head.className = 'bk-head';
+      var name = document.createElement('span');
+      name.className = 'bk-name';
+      name.textContent = g.bankName;
+      var meta = document.createElement('span');
+      meta.className = 'bk-meta';
+      meta.innerHTML = '已答 ' + gDone + ' / ' + g.items.length +
+        ' 题 · <b class="ok">对 ' + gRight + '</b> · <b class="err">错 ' + gWrong + '</b>';
+      head.append(name, meta);
+
+      var chWrap = document.createElement('div');
+      chWrap.className = 'bk-chapters';
+      chKeys.forEach(function (key) {
+        var c = chMap[key];
+        var row = document.createElement('div');
+        row.className = 'bk-chapter';
+        var cn = document.createElement('span');
+        cn.className = 'bk-ch-name';
+        cn.textContent = chapterNameOf(bank, key);
+        var tags = document.createElement('span');
+        tags.className = 'bk-ch-tags';
+        var tErr = document.createElement('span');
+        tErr.className = 'bk-tag ' + (c.wrong ? 'err' : 'muted');
+        tErr.textContent = '错 ' + c.wrong + ' 题';
+        var tOk = document.createElement('span');
+        tOk.className = 'bk-tag ' + (c.right ? 'ok' : 'muted');
+        tOk.textContent = '对 ' + c.right + ' 题';
+        tags.append(tErr, tOk);
+        var un = c.total - c.done;
+        if (un > 0) {
+          var tUn = document.createElement('span');
+          tUn.className = 'bk-tag muted';
+          tUn.textContent = '未答 ' + un + ' 题';
+          tags.appendChild(tUn);
+        }
+        row.append(cn, tags);
+        chWrap.appendChild(row);
+      });
+
+      sub.append(head, chWrap);
+      box.appendChild(sub);
+    });
+  }
+
+  function makeReviewItem(item, isWrong, idx) {
+    var d = document.createElement('div');
+    d.className = 'mistake';
+    d.style.setProperty('--i', String(Math.min(idx, 10)));
+
+    var q = document.createElement('div');
+    q.className = 'q';
+    q.appendChild(document.createTextNode(item.id + '．' + item.stem));
+    d.appendChild(q);
+
+    var a = document.createElement('div');
+    a.className = 'a';
+    if (isWrong) {
+      var s1 = document.createElement('span');
+      s1.appendChild(document.createTextNode('你的答案 '));
+      var b1 = document.createElement('b');
+      b1.className = 'bad bad-wrong';
+      b1.textContent = answerText(item, state.answers[item.uid] || []);
+      s1.appendChild(b1);
+      a.appendChild(s1);
+    }
+    var s2 = document.createElement('span');
+    s2.appendChild(document.createTextNode('正确答案 '));
+    var b2 = document.createElement('b');
+    b2.className = 'bad bad-ok';
+    b2.textContent = stdAnswerText(item);
+    s2.appendChild(b2);
+    a.appendChild(s2);
+    d.appendChild(a);
+
+    if (item.note) {
+      var n = document.createElement('div');
+      n.className = 'note';
+      n.textContent = '解析：' + item.note;
+      d.appendChild(n);
+    }
+    return d;
+  }
+
+  function fillReviewList(listEl, items, isWrong) {
+    var frag = document.createDocumentFragment();
+    items.forEach(function (item, i) { frag.appendChild(makeReviewItem(item, isWrong, i)); });
+    listEl.appendChild(frag);
+  }
+
+  function makeReviewGroup(label, cls, items, isWrong, open) {
+    var det = document.createElement('details');
+    det.className = 'rv-group ' + cls;
+    if (open) det.open = true;
+    var sum = document.createElement('summary');
+    var tag = document.createElement('span');
+    tag.className = 'rv-tag ' + (isWrong ? 'err' : 'ok');
+    tag.textContent = label;
+    var cnt = document.createElement('span');
+    cnt.className = 'rv-count';
+    cnt.textContent = items.length + ' 题';
+    sum.append(tag, cnt);
+    var listEl = document.createElement('div');
+    listEl.className = 'rv-list';
+    det.append(sum, listEl);
+    // 折叠的正确题组展开时再渲染，避免一次插入大量节点
+    var filled = false;
+    var fill = function () {
+      if (filled) return;
+      filled = true;
+      fillReviewList(listEl, items, isWrong);
+    };
+    if (open) fill();
+    else det.addEventListener('toggle', function () { if (det.open) fill(); });
+    return det;
+  }
+
+  function renderResultReview(done, right, wrong) {
+    var box = $('review');
+    box.textContent = '';
+    $('reviewCnt').textContent = done.length ? '对 ' + right.length + ' · 错 ' + wrong.length : '';
 
     if (!done.length) {
       var e1 = document.createElement('div');
       e1.className = 'empty';
       e1.textContent = '还没有已提交的题目，先去答几题吧。';
       box.appendChild(e1);
-    } else if (!wrong.length) {
-      var e2 = document.createElement('div');
-      e2.className = 'empty ok';
-      e2.innerHTML = '<span class="empty-ico" aria-hidden="true">✓</span><span>本次作答全部正确，漂亮！</span>';
-      box.appendChild(e2);
-    } else {
-      wrong.forEach(function (item, i) {
-        var d = document.createElement('div');
-        d.className = 'mistake';
-        d.style.setProperty('--i', String(Math.min(i, 10)));
-
-        var q = document.createElement('div');
-        q.className = 'q';
-        if (state.bankId === 'all') {
-          var bt = document.createElement('span');
-          bt.className = 'm-bank';
-          bt.textContent = item.bankName;
-          q.appendChild(bt);
-        }
-        q.appendChild(document.createTextNode(item.id + '．' + item.stem));
-        d.appendChild(q);
-
-        var a = document.createElement('div');
-        a.className = 'a';
-        var s1 = document.createElement('span');
-        s1.appendChild(document.createTextNode('你的答案 '));
-        var b1 = document.createElement('b');
-        b1.className = 'bad bad-wrong';
-        b1.textContent = answerText(item, state.answers[item.uid] || []);
-        s1.appendChild(b1);
-        var s2 = document.createElement('span');
-        s2.appendChild(document.createTextNode('正确答案 '));
-        var b2 = document.createElement('b');
-        b2.className = 'bad bad-ok';
-        b2.textContent = stdAnswerText(item);
-        s2.appendChild(b2);
-        a.append(s1, s2);
-        d.appendChild(a);
-
-        if (item.note) {
-          var n = document.createElement('div');
-          n.className = 'note';
-          n.textContent = '解析：' + item.note;
-          d.appendChild(n);
-        }
-        box.appendChild(d);
-      });
+      return;
     }
+
+    var rightMap = {};
+    right.forEach(function (it) { rightMap[it.uid] = true; });
+
+    groupItemsByBank(done).forEach(function (g) {
+      var gRight = g.items.filter(function (it) { return rightMap[it.uid]; });
+      var gWrong = g.items.filter(function (it) { return !rightMap[it.uid]; });
+      if (!gRight.length && !gWrong.length) return;
+
+      var sec = document.createElement('section');
+      sec.className = 'rv-subject';
+      sec.dataset.bank = g.bankId;
+
+      var head = document.createElement('div');
+      head.className = 'rv-head';
+      var name = document.createElement('span');
+      name.className = 'rv-name';
+      name.textContent = g.bankName;
+      var meta = document.createElement('span');
+      meta.className = 'rv-meta';
+      meta.textContent = '答对 ' + gRight.length + ' · 答错 ' + gWrong.length;
+      head.append(name, meta);
+      sec.appendChild(head);
+
+      if (gWrong.length) sec.appendChild(makeReviewGroup('错题', 'rv-wrong', gWrong, true, true));
+      // 正确题在作答量不大（≤ 20 题）时默认展开，题量很大时折叠，点击即可查看
+      if (gRight.length) sec.appendChild(makeReviewGroup('正确', 'rv-right', gRight, false, g.items.length <= 20));
+      box.appendChild(sec);
+    });
   }
 
   /* ============================================================
