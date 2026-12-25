@@ -827,6 +827,7 @@
       var baseAnswer = item.baseAnswer != null ? item.baseAnswer : item.answer;
       var arr = base.map(function (o) { return { key: o.key, text: o.text }; });
       var answer = baseAnswer;
+      var optOrder = null;
 
       if (state.shuffleOptions && item.type !== 'judge' && arr.length > 2) {
         var letters = base.map(function (o) { return o.key; });
@@ -843,9 +844,11 @@
         }
         arr = order.map(function (src, i) { return { key: letters[i], text: texts[src] }; });
         answer = next;
+        optOrder = order.slice();
       }
       item.options = arr;
       item.answer = answer;
+      item.optOrder = optOrder;
     });
   }
 
@@ -1247,6 +1250,7 @@
       refreshTypeChips();
       updateCalcEntry();
       updateSetupUI();
+      syncResumeUI();
     }
     window.scrollTo(0, 0);
   }
@@ -1255,6 +1259,217 @@
    * 刷题流程
    * ============================================================ */
   function current() { return state.list[state.idx]; }
+
+  /* ============================================================
+   * 未结算进度暂存：「继续刷题」
+   * 只存题目 uid、当前答案与选项排布，恢复时按题库重建题目对象，
+   * 因此未结算时返回设置 / 刷新页面都能无缝回到原题、原作答状态。
+   * 「开始刷题」「再刷一次」「重练错题」会覆盖为新会话；进入结果页即结算并清除。
+   * ============================================================ */
+  var SESSION_KEY = 'exercises.session.v1';
+  var SESSION_VER = 1;
+  var sessionTimer = 0;
+  var savedSessionJSON = ''; // localStorage 不可用或被清理时的内存兜底
+
+  function saveSession() {
+    if (sessionTimer) { clearTimeout(sessionTimer); sessionTimer = 0; }
+    if (currentView !== 'quiz' || !state.list.length) return;
+    var entries = state.list.map(function (item) {
+      var e = [item.uid, item.answer];
+      if (item.optOrder && item.optOrder.length) e.push(item.optOrder.slice());
+      return e;
+    });
+    var raw = {
+      v: SESSION_VER,
+      savedAt: Date.now(),
+      idx: state.idx,
+      list: entries,
+      answers: state.answers,
+      checked: state.checked
+    };
+    var str;
+    try { str = JSON.stringify(raw); } catch (e) { return; }
+    savedSessionJSON = str;
+    try { localStorage.setItem(SESSION_KEY, str); } catch (e) { /* 忽略：本次会话仍可用内存兜底 */ }
+  }
+
+  function scheduleSaveSession() {
+    if (currentView !== 'quiz') return;
+    if (sessionTimer) clearTimeout(sessionTimer);
+    sessionTimer = setTimeout(function () { sessionTimer = 0; saveSession(); }, 240);
+  }
+
+  function flushSessionSave() {
+    if (sessionTimer) { clearTimeout(sessionTimer); sessionTimer = 0; }
+    if (currentView === 'quiz') saveSession();
+  }
+
+  function clearSession() {
+    if (sessionTimer) { clearTimeout(sessionTimer); sessionTimer = 0; }
+    savedSessionJSON = '';
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) { /* 忽略 */ }
+  }
+
+  function getResumeRaw() {
+    var str = savedSessionJSON;
+    if (!str) {
+      try { str = localStorage.getItem(SESSION_KEY) || ''; } catch (e) { str = ''; }
+    }
+    if (!str) return null;
+    try {
+      var raw = JSON.parse(str);
+      if (raw && raw.v === SESSION_VER && Array.isArray(raw.list) && raw.list.length) return raw;
+    } catch (e) { /* 损坏则视为无进度 */ }
+    return null;
+  }
+
+  function resumeSummary(raw) {
+    var total = raw.list.length;
+    var idx = parseInt(raw.idx, 10);
+    if (isNaN(idx) || idx < 0) idx = 0;
+    if (idx >= total) idx = total - 1;
+    var done = 0;
+    if (raw.checked && typeof raw.checked === 'object') {
+      Object.keys(raw.checked).forEach(function (k) { if (raw.checked[k]) done++; });
+    }
+    var names = [];
+    raw.list.forEach(function (e) {
+      if (!Array.isArray(e) || typeof e[0] !== 'string') return;
+      var sep = e[0].indexOf('::');
+      if (sep <= 0) return;
+      var bank = bankById(e[0].slice(0, sep));
+      if (bank && names.indexOf(bank.name) < 0) names.push(bank.name);
+    });
+    return { total: total, idx: idx, done: done, names: names };
+  }
+
+  function restoreSession(raw) {
+    if (!raw || raw.v !== SESSION_VER || !Array.isArray(raw.list) || !raw.list.length) return null;
+    var list = [];
+    for (var i = 0; i < raw.list.length; i++) {
+      var e = raw.list[i];
+      if (!Array.isArray(e) || typeof e[0] !== 'string' || typeof e[1] !== 'string') return null;
+      var uid = e[0];
+      var sep = uid.indexOf('::');
+      if (sep <= 0) return null;
+      var bank = bankById(uid.slice(0, sep));
+      if (!bank) return null;
+      var qid = uid.slice(sep + 2);
+      var q = null;
+      for (var j = 0; j < bank.questions.length; j++) {
+        if (String(bank.questions[j].id) === qid) { q = bank.questions[j]; break; }
+      }
+      if (!q) return null;
+
+      var item = makeItem(q, bank);
+      var order = e[2];
+      if (Array.isArray(order) && order.length === item.options.length) {
+        var baseOpts = item.baseOptions;
+        var used = {};
+        var valid = true;
+        for (var k = 0; k < order.length; k++) {
+          var src = order[k];
+          if (typeof src !== 'number' || src < 0 || src >= baseOpts.length || Math.floor(src) !== src || used[src]) {
+            valid = false;
+            break;
+          }
+          used[src] = true;
+        }
+        if (valid) {
+          item.options = order.map(function (src, idx) {
+            return { key: baseOpts[idx].key, text: baseOpts[src].text };
+          });
+          item.optOrder = order.slice();
+        }
+      }
+
+      item.answer = e[1];
+      if (item.type === 'judge') {
+        if (item.answer !== '正确' && item.answer !== '错误') return null;
+      } else {
+        var keysStr = item.options.map(function (o) { return o.key; }).join('');
+        if (!item.answer || item.answer.split('').some(function (c) { return keysStr.indexOf(c) < 0; })) return null;
+      }
+      list.push(item);
+    }
+
+    var idx = parseInt(raw.idx, 10);
+    if (isNaN(idx) || idx < 0) idx = 0;
+    if (idx >= list.length) idx = list.length - 1;
+
+    var allowed = {};
+    list.forEach(function (it) {
+      allowed[it.uid] = it.options.map(function (o) { return o.key; });
+    });
+    var answers = {};
+    if (raw.answers && typeof raw.answers === 'object') {
+      Object.keys(raw.answers).forEach(function (uid) {
+        if (!allowed[uid] || !Array.isArray(raw.answers[uid])) return;
+        var keys = raw.answers[uid].filter(function (k) {
+          return typeof k === 'string' && allowed[uid].indexOf(k) >= 0;
+        });
+        if (keys.length) answers[uid] = keys;
+      });
+    }
+    var checked = {};
+    if (raw.checked && typeof raw.checked === 'object') {
+      Object.keys(raw.checked).forEach(function (uid) {
+        if (allowed[uid] && raw.checked[uid]) checked[uid] = true;
+      });
+    }
+    return { list: list, idx: idx, answers: answers, checked: checked };
+  }
+
+  function syncResumeUI() {
+    var btn = $('resumeBtn');
+    if (!btn) return;
+    var raw = getResumeRaw();
+    var info = raw ? resumeSummary(raw) : null;
+    if (!info) {
+      btn.classList.add('hidden');
+      $('resumeMeta').textContent = '';
+      btn.removeAttribute('aria-label');
+      btn.removeAttribute('title');
+      return;
+    }
+    btn.classList.remove('hidden');
+    var meta = '第 ' + (info.idx + 1) + ' / ' + info.total + ' 题';
+    if (info.done > 0) meta += ' · 已答 ' + info.done + ' 题';
+    $('resumeMeta').textContent = meta;
+    var label = '继续刷题：' + (info.names.length ? info.names.join('、') + '，' : '') + meta;
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+  }
+
+  function resumeQuiz() {
+    var raw = getResumeRaw();
+    if (!raw) {
+      syncResumeUI();
+      toast('没有可继续的刷题进度');
+      return;
+    }
+    var restored = restoreSession(raw);
+    if (!restored) {
+      clearSession();
+      syncResumeUI();
+      toast('上次刷题进度已失效，已清除');
+      return;
+    }
+    if (seekState) endSeek(false);
+    state.list = restored.list;
+    state.idx = restored.idx;
+    state.answers = restored.answers;
+    state.checked = restored.checked;
+    perfBusy(620);
+    show('quiz', false);
+    renderQuestion(0, true);
+  }
+
+  /* 从刷题页返回设置：先保存未结算进度，设置页会出现「继续刷题」入口 */
+  function leaveQuiz() {
+    flushSessionSave();
+    show('setup');
+  }
 
   function startQuiz(fixedItems) {
     var items;
@@ -1278,6 +1493,7 @@
     perfBusy(620);
     show('quiz', false);
     renderQuestion(1, false);
+    saveSession();
   }
 
   /* 进度条：显示并支持拖动 / 点击 / 方向键快速跳题。
@@ -1538,6 +1754,7 @@
       arr = [opt.key];
     }
     state.answers[item.uid] = arr;
+    scheduleSaveSession();
     paintOptions();
     perfBusy(360);
 
@@ -1652,6 +1869,7 @@
       pop($('counter'));
     }
     if (state.idx > 0) window.scrollTo(0, 0);
+    scheduleSaveSession();
   }
 
   function submitAnswer() {
@@ -1663,6 +1881,7 @@
       return;
     }
     state.checked[item.uid] = true;
+    scheduleSaveSession();
     perfBusy(950);
     paintOptions();
     renderResult(true);
@@ -1694,6 +1913,7 @@
   }
 
   function showResult() {
+    clearSession(); // 已结算：清除未完成进度，返回设置后不再出现「继续刷题」
     var list = state.list;
     var done = list.filter(function (i) { return state.checked[i.uid]; });
     var right = done.filter(isRight);
@@ -2164,7 +2384,7 @@
     }
     if (e.key === 'ArrowRight') { e.preventDefault(); goNext(); return; }
     if (e.key === 'ArrowLeft') { e.preventDefault(); goPrev(); return; }
-    if (e.key === 'Escape') { e.preventDefault(); show('setup'); return; }
+    if (e.key === 'Escape') { e.preventDefault(); leaveQuiz(); return; }
 
     var idx = -1;
     if (/^[1-9]$/.test(e.key)) {
@@ -2239,10 +2459,11 @@
 
     // 设置页：开始 / 主观题专区
     $('startBtn').addEventListener('click', function () { startQuiz(null); });
+    $('resumeBtn').addEventListener('click', resumeQuiz);
     $('openCalcBtn').addEventListener('click', function () { calcBankId = null; calcDir = 0; show('calcPage'); });
 
     // 刷题页
-    $('exitBtn').addEventListener('click', function () { show('setup'); });
+    $('exitBtn').addEventListener('click', leaveQuiz);
     $('prevBtn').addEventListener('click', goPrev);
     $('nextBtn').addEventListener('click', goNext);
     $('primaryBtn').addEventListener('click', primaryAction);
@@ -2264,6 +2485,12 @@
 
     document.addEventListener('keydown', onKeyDown);
     bindScrollPerf();
+
+    // 刷新 / 关闭 / 切到后台时保存未结算进度
+    window.addEventListener('pagehide', flushSessionSave);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') flushSessionSave();
+    });
   }
 
   function init() {

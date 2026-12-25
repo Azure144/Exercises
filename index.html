@@ -184,6 +184,14 @@
       <span>开始刷题</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
     </button>
+    <button class="btn btn-ghost btn-calc btn-resume hidden" id="resumeBtn" type="button">
+      <span class="resume-ico" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.2 5.4a.9.9 0 0 1 1.36-.77l10 6.6a.9.9 0 0 1 0 1.54l-10 6.6A.9.9 0 0 1 8.2 18.6Z"/></svg>
+      </span>
+      <span class="resume-title">继续刷题</span>
+      <span class="resume-meta" id="resumeMeta"></span>
+      <svg class="resume-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </button>
     <button class="btn btn-ghost btn-calc hidden" id="openCalcBtn" type="button">
       <span class="calc-ico" aria-hidden="true">∑</span>
       <span id="calcBtnTitle">主观题专区</span>
@@ -195,7 +203,7 @@
   <!-- ==================== 刷题页 ==================== -->
   <section id="quiz" class="view hidden">
     <div class="quiz-top">
-      <button class="icon-btn" id="exitBtn" type="button" aria-label="退出本次刷题，返回设置" title="返回设置">
+      <button class="icon-btn" id="exitBtn" type="button" aria-label="返回设置（保留本次刷题进度，可继续刷题）" title="返回设置（保留进度）">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
       </button>
       <div class="progress" id="progress" role="slider" tabindex="0" aria-label="答题进度，可拖动或按方向键跳题" aria-valuemin="1" aria-valuenow="1" aria-valuemax="1" aria-valuetext="第 1 题，共 1 题"><i id="bar"></i><b class="bar-thumb" aria-hidden="true"></b><span class="bar-tip" id="barTip" aria-hidden="true"></span></div>
