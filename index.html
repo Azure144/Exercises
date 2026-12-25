@@ -169,6 +169,14 @@
         </div>
       </div>
 
+      <div class="opt-shuffle-row loop-row">
+        <div class="opt-shuffle-text">
+          <span class="label" id="wrongLoopLabel">错题循环</span>
+          <span class="micro">答错的题会随机插回后面未答的题目中再次出现，直到答对为止；结算正确率仍按每题首次作答统计</span>
+        </div>
+        <button type="button" class="switch" id="wrongLoop" role="switch" aria-checked="false" aria-labelledby="wrongLoopLabel"><span class="switch-knob"></span></button>
+      </div>
+
       <div class="opt-shuffle-row">
         <div class="opt-shuffle-text">
           <span class="label" id="shuffleOptLabel">选项随机打乱</span>
@@ -213,6 +221,7 @@
     <div class="glass card q-card" id="qCard">
       <div class="qmeta">
         <span class="tag" id="qTag"></span>
+        <span class="tag loop-tag hidden" id="qLoopTag"></span>
         <span class="tag ghost hidden" id="qBankTag"></span>
         <span class="tag ghost" id="qId"></span>
       </div>
@@ -229,7 +238,7 @@
 
     <div class="quiz-foot">
       <button class="link-btn" id="finishBtn" type="button">结束并查看结果</button>
-      <span class="foot-count" id="answeredCount"></span>
+      <span class="foot-count" id="answeredCount" aria-live="polite"></span>
     </div>
   </section>
 

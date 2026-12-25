@@ -386,11 +386,17 @@
     chapters: null, // null = 全部章节；否则为非空的已选章节 key 数组（仅单科目生效）
     order: 'random',
     shuffleOptions: false,
+    wrongLoop: false, // 设置页开关：答错的题随机插回后面未答题目中，直到答对
     limit: 0,
-    list: [],
+    list: [],       // 本次刷题时间线（错题循环下含重做实例，uid 唯一）
     idx: 0,
     answers: {},
-    checked: {}
+    checked: {},
+    loopActive: false, // 当前会话是否启用错题循环（开始时由 wrongLoop 决定，随会话保存）
+    loopBase: [],      // 错题循环下的原始题目列表（结果页按首次作答统计）
+    loopWrong: {},     // originUid -> 累计答错次数
+    loopMastered: {},  // originUid -> 已至少答对一次
+    loopSeq: 0         // 重做实例 uid 序号
   };
 
   function bankList() { return window.QUIZ_BANKS || []; }
@@ -399,7 +405,7 @@
     try {
       localStorage.setItem(CFG_KEY, JSON.stringify({
         bankIds: state.bankIds === null ? null : state.bankIds.slice(), types: state.types, chapters: state.chapters,
-        order: state.order, shuffleOptions: state.shuffleOptions, limit: state.limit
+        order: state.order, shuffleOptions: state.shuffleOptions, wrongLoop: state.wrongLoop, limit: state.limit
       }));
     } catch (e) { /* 忽略 */ }
   }
@@ -430,6 +436,7 @@
       }
       if (o.order === 'random' || o.order === 'order') state.order = o.order;
       if (o.shuffleOptions === true || o.shuffleOptions === false) state.shuffleOptions = o.shuffleOptions;
+      if (o.wrongLoop === true || o.wrongLoop === false) state.wrongLoop = o.wrongLoop;
       if (typeof o.limit === 'number' && isFinite(o.limit) && o.limit >= 0) state.limit = Math.min(2000, Math.floor(o.limit));
     } catch (e) { /* 忽略损坏配置 */ }
   }
@@ -912,6 +919,8 @@
     syncLimitUI();
     var shuffleSw = $('shuffleOpt');
     if (shuffleSw) shuffleSw.setAttribute('aria-checked', state.shuffleOptions ? 'true' : 'false');
+    var loopSw = $('wrongLoop');
+    if (loopSw) loopSw.setAttribute('aria-checked', state.wrongLoop ? 'true' : 'false');
   }
 
   /* ============================================================
@@ -1261,6 +1270,86 @@
   function current() { return state.list[state.idx]; }
 
   /* ============================================================
+   * 错题循环
+   * 开启后每次答错都会把本题的副本（uid 唯一）随机插入到当前位置之后
+   * 仍未作答的题目之间，直到所有原始题目都至少答对一次；
+   * 结果页只按每一道原始题目的首次作答统计，答案次数不影响正确率。
+   * ============================================================ */
+  function reportItems() {
+    return (state.loopActive && state.loopBase && state.loopBase.length) ? state.loopBase : state.list;
+  }
+
+  function parseOccurrenceUid(uid) {
+    var s = String(uid || '');
+    var t = s.lastIndexOf('~');
+    if (t > 0) {
+      var sfx = s.slice(t + 1);
+      if (/^\d+$/.test(sfx)) {
+        var origin = s.slice(0, t);
+        if (origin.indexOf('::') > 0) return { origin: origin, retry: parseInt(sfx, 10) };
+      }
+    }
+    return { origin: s, retry: 0 };
+  }
+
+  function loopTotalWrong() {
+    var n = 0;
+    Object.keys(state.loopWrong).forEach(function (k) { n += state.loopWrong[k] || 0; });
+    return n;
+  }
+
+  function updateLoopTag() {
+    var el = $('qLoopTag');
+    if (!el) return;
+    var item = current();
+    if (!state.loopActive || !item) {
+      el.classList.add('hidden');
+      el.textContent = '';
+      return;
+    }
+    var n = state.loopWrong[item.originUid || item.uid] || 0;
+    if (n > 0) {
+      el.textContent = '已错 ' + n + ' 次';
+      el.classList.remove('hidden');
+    } else {
+      el.classList.add('hidden');
+      el.textContent = '';
+    }
+  }
+
+  function makeRetryOccurrence(item) {
+    var originUid = item.originUid || item.uid;
+    state.loopSeq = (state.loopSeq || 0) + 1;
+    var clone = {};
+    Object.keys(item).forEach(function (k) { clone[k] = item[k]; });
+    clone.uid = originUid + '~' + state.loopSeq;
+    clone.originUid = originUid;
+    // 选项单独拷贝一份，避免与原题共享数组；排布保持上次作答时的映射
+    clone.options = item.options.map(function (o) { return { key: o.key, text: o.text }; });
+    if (item.baseOptions) {
+      clone.baseOptions = item.baseOptions.map(function (o) { return { key: o.key, text: o.text }; });
+    }
+    if (item.optOrder) clone.optOrder = item.optOrder.slice();
+    return clone;
+  }
+
+  /* 把错题副本随机插入到 index 之后仍未作答的题目中间；若后面已全部作答则追加到末尾 */
+  function insertLoopRetry(item) {
+    var clone = makeRetryOccurrence(item);
+    var len = state.list.length;
+    var spots = [];
+    for (var j = state.idx + 1; j <= len; j++) {
+      var prevChecked = j > state.idx + 1 ? !!state.checked[state.list[j - 1].uid] : false;
+      var nextChecked = j < len ? !!state.checked[state.list[j].uid] : false;
+      if (!prevChecked && !nextChecked) spots.push(j);
+    }
+    if (!spots.length) spots.push(len);
+    var pos = spots[Math.floor(Math.random() * spots.length)];
+    state.list.splice(pos, 0, clone);
+    return pos;
+  }
+
+  /* ============================================================
    * 未结算进度暂存：「继续刷题」
    * 只存题目 uid、当前答案与选项排布，恢复时按题库重建题目对象，
    * 因此未结算时返回设置 / 刷新页面都能无缝回到原题、原作答状态。
@@ -1285,7 +1374,12 @@
       idx: state.idx,
       list: entries,
       answers: state.answers,
-      checked: state.checked
+      checked: state.checked,
+      loop: state.loopActive ? {
+        wrong: state.loopWrong,
+        mastered: state.loopMastered,
+        seq: state.loopSeq
+      } : null
     };
     var str;
     try { str = JSON.stringify(raw); } catch (e) { return; }
@@ -1350,11 +1444,12 @@
       var e = raw.list[i];
       if (!Array.isArray(e) || typeof e[0] !== 'string' || typeof e[1] !== 'string') return null;
       var uid = e[0];
-      var sep = uid.indexOf('::');
+      var occ = parseOccurrenceUid(uid);
+      var sep = occ.origin.indexOf('::');
       if (sep <= 0) return null;
-      var bank = bankById(uid.slice(0, sep));
+      var bank = bankById(occ.origin.slice(0, sep));
       if (!bank) return null;
-      var qid = uid.slice(sep + 2);
+      var qid = occ.origin.slice(sep + 2);
       var q = null;
       for (var j = 0; j < bank.questions.length; j++) {
         if (String(bank.questions[j].id) === qid) { q = bank.questions[j]; break; }
@@ -1362,6 +1457,8 @@
       if (!q) return null;
 
       var item = makeItem(q, bank);
+      item.uid = uid;
+      item.originUid = occ.origin;
       var order = e[2];
       if (Array.isArray(order) && order.length === item.options.length) {
         var baseOpts = item.baseOptions;
@@ -1417,7 +1514,45 @@
         if (allowed[uid] && raw.checked[uid]) checked[uid] = true;
       });
     }
-    return { list: list, idx: idx, answers: answers, checked: checked };
+
+    // 错题循环会话：还原原始题目列表（首次出现且 uid 即 originUid 的实例）、答错次数与掌握状态
+    var loopActive = !!(raw.loop && typeof raw.loop === 'object');
+    var loopBase = [], loopWrong = {}, loopMastered = {}, loopSeq = 0;
+    if (loopActive) {
+      var seen = {};
+      list.forEach(function (it) {
+        var ou = it.originUid;
+        if (!seen[ou] && it.uid === ou) { seen[ou] = true; loopBase.push(it); }
+      });
+      list.forEach(function (it) {
+        var ou = it.originUid;
+        if (!seen[ou]) { seen[ou] = true; loopBase.push(it); }
+      });
+      var baseSet = {};
+      loopBase.forEach(function (it) { baseSet[it.uid] = true; });
+      list.forEach(function (it) {
+        var occ2 = parseOccurrenceUid(it.uid);
+        if (occ2.retry > loopSeq) loopSeq = occ2.retry;
+      });
+      if (raw.loop.seq && typeof raw.loop.seq === 'number' && isFinite(raw.loop.seq) && raw.loop.seq > loopSeq) {
+        loopSeq = Math.floor(raw.loop.seq);
+      }
+      if (raw.loop.wrong && typeof raw.loop.wrong === 'object') {
+        Object.keys(raw.loop.wrong).forEach(function (oid) {
+          var n = raw.loop.wrong[oid];
+          if (baseSet[oid] && typeof n === 'number' && isFinite(n) && n > 0) loopWrong[oid] = Math.floor(n);
+        });
+      }
+      if (raw.loop.mastered && typeof raw.loop.mastered === 'object') {
+        Object.keys(raw.loop.mastered).forEach(function (oid) {
+          if (baseSet[oid] && raw.loop.mastered[oid]) loopMastered[oid] = true;
+        });
+      }
+    }
+    return {
+      list: list, idx: idx, answers: answers, checked: checked,
+      loopActive: loopActive, loopBase: loopBase, loopWrong: loopWrong, loopMastered: loopMastered, loopSeq: loopSeq
+    };
   }
 
   function syncResumeUI() {
@@ -1460,6 +1595,11 @@
     state.idx = restored.idx;
     state.answers = restored.answers;
     state.checked = restored.checked;
+    state.loopActive = restored.loopActive;
+    state.loopBase = restored.loopBase;
+    state.loopWrong = restored.loopWrong;
+    state.loopMastered = restored.loopMastered;
+    state.loopSeq = restored.loopSeq;
     perfBusy(620);
     show('quiz', false);
     renderQuestion(0, true);
@@ -1490,6 +1630,15 @@
     state.idx = 0;
     state.answers = {};
     state.checked = {};
+    state.loopActive = !!state.wrongLoop;
+    state.loopBase = [];
+    state.loopWrong = {};
+    state.loopMastered = {};
+    state.loopSeq = 0;
+    if (state.loopActive) {
+      items.forEach(function (it) { it.originUid = it.uid; });
+      state.loopBase = items.slice();
+    }
     perfBusy(620);
     show('quiz', false);
     renderQuestion(1, false);
@@ -1646,6 +1795,13 @@
   }
 
   function updateFooter() {
+    if (state.loopActive) {
+      var base = reportItems();
+      var mastered = 0;
+      base.forEach(function (it) { if (state.loopMastered[it.uid]) mastered++; });
+      $('answeredCount').textContent = '已答对 ' + mastered + ' / ' + base.length + ' 题 · 累计答错 ' + loopTotalWrong() + ' 次';
+      return;
+    }
     var answered = state.list.filter(function (i) { return state.checked[i.uid]; }).length;
     $('answeredCount').textContent = '已答 ' + answered + ' / ' + state.list.length;
   }
@@ -1824,6 +1980,21 @@
       res.appendChild(note);
     }
 
+    if (state.loopActive) {
+      var loopN = state.loopWrong[item.originUid || item.uid] || 0;
+      if (!right) {
+        var lr = document.createElement('div');
+        lr.className = 'loop-res err';
+        lr.textContent = '本题已错 ' + loopN + ' 次 · 已加入错题循环，之后会随机插入后面未答的题目中';
+        res.appendChild(lr);
+      } else if (loopN > 0) {
+        var lrOk = document.createElement('div');
+        lrOk.className = 'loop-res ok';
+        lrOk.textContent = '本题累计答错 ' + loopN + ' 次后答对';
+        res.appendChild(lrOk);
+      }
+    }
+
     res.classList.add('show');
   }
 
@@ -1843,6 +2014,7 @@
 
     $('qId').textContent = '题号 ' + item.id;
     $('stem').textContent = item.stem;
+    updateLoopTag();
 
     buildOptions(item);
     paintOptions();
@@ -1881,10 +2053,21 @@
       return;
     }
     state.checked[item.uid] = true;
+    if (state.loopActive) {
+      var originUid = item.originUid || item.uid;
+      if (isRight(item)) {
+        state.loopMastered[originUid] = true;
+      } else {
+        state.loopWrong[originUid] = (state.loopWrong[originUid] || 0) + 1;
+        insertLoopRetry(item);
+        updateProgress(); // 时间线插入错题后总题数变化，进度条与题号计数同步更新
+      }
+    }
     scheduleSaveSession();
     perfBusy(950);
     paintOptions();
     renderResult(true);
+    updateLoopTag();
     updatePrimary();
     updateFooter();
   }
@@ -1914,7 +2097,8 @@
 
   function showResult() {
     clearSession(); // 已结算：清除未完成进度，返回设置后不再出现「继续刷题」
-    var list = state.list;
+    // 错题循环只影响练习过程：结算按原始题目（首次作答）统计，正确率与未开启时口径一致
+    var list = reportItems();
     var done = list.filter(function (i) { return state.checked[i.uid]; });
     var right = done.filter(isRight);
     var wrong = done.filter(function (i) { return !isRight(i); });
@@ -2448,6 +2632,15 @@
       });
     });
 
+    // 设置页：错题循环
+    $('wrongLoop').addEventListener('click', function () {
+      state.wrongLoop = !state.wrongLoop;
+      syncSetupControls();
+      saveCfg();
+      pulse(this);
+      toast(state.wrongLoop ? '已开启错题循环' : '已关闭错题循环');
+    });
+
     // 设置页：选项随机打乱
     $('shuffleOpt').addEventListener('click', function () {
       state.shuffleOptions = !state.shuffleOptions;
@@ -2478,7 +2671,7 @@
     $('againBtn').addEventListener('click', function () { startQuiz(null); });
     $('backBtn').addEventListener('click', function () { show('setup'); });
     $('redoWrongBtn').addEventListener('click', function () {
-      var wrong = state.list.filter(function (i) { return state.checked[i.uid] && !isRight(i); });
+      var wrong = reportItems().filter(function (i) { return state.checked[i.uid] && !isRight(i); });
       if (!wrong.length) { toast('没有需要重练的错题'); return; }
       startQuiz(wrong);
     });
