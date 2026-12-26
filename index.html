@@ -128,8 +128,14 @@
   <section id="setup" class="view">
     <div class="glass card sheen">
       <div class="field">
-        <div class="field-head">
-          <span class="label">选择科目</span>
+        <div class="field-head bank-field-head">
+          <span class="field-head-left">
+            <span class="label">选择科目</span>
+            <button type="button" class="browse-entry" id="browseBtn" aria-label="浏览题目（直接标注答案）">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10.6 5.2 8.7 4.5 6 4.5H3.5v13H6c2.7 0 4.6.7 6 2 1.4-1.3 3.3-2 6-2h2.5v-13H18c-2.7 0-4.6.7-6 2Z"/><path d="M12 6.5v13"/></svg>
+              <span>浏览题目</span>
+            </button>
+          </span>
           <span class="micro" id="bankHint"></span>
         </div>
         <div class="chips" id="bankChips" role="group" aria-label="选择科目"></div>
@@ -206,6 +212,54 @@
       <span class="calc-cnt" id="calcBtnCnt">31 题</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
+  </section>
+
+  <!-- ==================== 浏览题目（直接标注答案，不参与作答统计） ==================== -->
+  <section id="browse" class="view hidden" aria-label="浏览题目">
+    <div class="browse-head">
+      <button class="icon-btn" id="browseBackBtn" type="button" aria-label="返回刷题设置" title="返回设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="browse-top-text">
+        <h2 class="browse-title" id="browseTitle">浏览题目</h2>
+        <p class="browse-sub" id="browseSub"></p>
+      </div>
+    </div>
+
+    <div class="browse-toolbar" id="browseToolbar">
+      <div class="seg browse-mode" id="browseModeSeg" data-v="quiz" role="tablist" aria-label="浏览形式">
+        <span class="seg-thumb" aria-hidden="true"></span>
+        <button type="button" data-mode="quiz" class="on" role="tab" aria-selected="true" aria-controls="browseQuiz">刷题式</button>
+        <button type="button" data-mode="doc" role="tab" aria-selected="false" aria-controls="browseDoc">文档式</button>
+      </div>
+      <span class="micro browse-tip" id="browseTip">答案直接标注，无需作答</span>
+    </div>
+
+    <div class="glass card empty hidden" id="browseEmpty">当前所选科目没有可浏览的题目。</div>
+
+    <div id="browseQuiz" role="tabpanel" aria-label="刷题式浏览">
+      <div class="browse-quiz-top">
+        <div class="progress" id="bProgress" role="slider" tabindex="0" aria-label="浏览进度，可拖动或按方向键跳题" aria-valuemin="1" aria-valuenow="1" aria-valuemax="1" aria-valuetext="第 1 题，共 1 题"><i id="bBar"></i><b class="bar-thumb" aria-hidden="true"></b><span class="bar-tip" id="bBarTip" aria-hidden="true"></span></div>
+        <span class="counter" id="bCounter">1 / 1</span>
+      </div>
+      <div class="glass card q-card" id="bCard">
+        <div class="qmeta">
+          <span class="tag" id="bTag"></span>
+          <span class="tag ghost hidden" id="bChapterTag"></span>
+          <span class="tag ghost hidden" id="bBankTag"></span>
+          <span class="tag ghost" id="bQid"></span>
+        </div>
+        <p class="stem" id="bStem"></p>
+        <div class="opts" id="bOpts"></div>
+        <div class="result right show static browse-ans" id="bAns" aria-live="polite"></div>
+      </div>
+      <div class="actions" id="browseActions">
+        <button class="btn btn-ghost" id="bPrev" type="button">上一题</button>
+        <button class="btn btn-primary" id="bNext" type="button"><span>下一题</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      </div>
+    </div>
+
+    <div id="browseDoc" class="doc-paper hidden" role="tabpanel" aria-label="文档式浏览"></div>
   </section>
 
   <!-- ==================== 刷题页 ==================== -->
@@ -299,7 +353,7 @@
   </section>
 
   <footer class="foot-hint footer">
-    <span class="kbd-hint">快捷键：A–D 或 1–4 选择 · Enter 提交 / 下一题 · ← → 切题</span>
+    <span class="kbd-hint" id="kbdHint">快捷键：A–E 或 1–5 选择 · Enter 提交 / 下一题 · ← → 切题</span>
   </footer>
 </div>
 

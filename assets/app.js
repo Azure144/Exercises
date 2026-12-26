@@ -1242,16 +1242,18 @@
    * ============================================================ */
   var currentView = 'setup';
   function show(view, animate) {
-    ['setup', 'quiz', 'resultPage', 'calcPage'].forEach(function (x) {
+    ['setup', 'quiz', 'resultPage', 'calcPage', 'browse'].forEach(function (x) {
       $(x).classList.toggle('hidden', x !== view);
     });
     currentView = view;
+    syncFooterHint();
     var el = $(view);
     if (el && animate !== false && !reduceMotion) {
       perfBusy(280);
       if (el.animate) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
     }
     if (view === 'calcPage') renderCalcPage();
+    if (view === 'browse') renderBrowseView();
     if (view === 'setup') {
       renderBankChips();
       renderChapterChips();
@@ -1609,6 +1611,553 @@
   function leaveQuiz() {
     flushSessionSave();
     show('setup');
+  }
+
+  /* ============================================================
+   * 浏览题目（设置页「选择科目」旁入口；直接标注答案，不参与作答与统计）
+   * 数据范围：当前所选科目的全部客观题（不受题型、章节、顺序与题量筛选影响）
+   * 两种形式：刷题式（单题、进度条可拖动、直接标注正确项与解析）
+   *           文档式（连续上下滑动、按科目与章节排版的讲义视图）
+   * ============================================================ */
+  var browse = {
+    mode: 'quiz',
+    idx: 0,
+    items: [],
+    groups: [],
+    seek: null,
+    tipTimer: 0
+  };
+
+  var DEFAULT_KBD_HINT = '快捷键：A–E 或 1–5 选择 · Enter 提交 / 下一题 · ← → 切题';
+  function syncFooterHint() {
+    var el = $('kbdHint');
+    if (!el) return;
+    if (currentView === 'browse') {
+      el.textContent = browse.mode === 'doc'
+        ? '上下滑动查看 · 点击「回到顶部」回顶 · Esc 返回设置'
+        : '← → 切换题目 · 进度条可拖动跳题 · Esc 返回设置';
+    } else {
+      el.textContent = DEFAULT_KBD_HINT;
+    }
+  }
+  function scrollInstant(y) {
+    var top = Math.max(0, y);
+    try {
+      window.scrollTo({ top: top, left: 0, behavior: 'instant' });
+    } catch (e) {
+      window.scrollTo(0, top);
+    }
+  }
+
+  function buildBrowseData() {
+    var flat = [], groups = [];
+    activeBanks().forEach(function (bank) {
+      var qs = bank.questions || [];
+      if (!qs.length) return;
+      var items = qs.map(function (q) { return makeItem(q, bank); });
+      var group = { bank: bank, count: items.length, chapters: [], items: [] };
+      var chs = chapterList(bank);
+      if (chs.length) {
+        var map = {}, order = [];
+        chs.forEach(function (c) {
+          map[c.key] = { id: c.key, name: c.name, items: [] };
+          order.push(c.key);
+        });
+        items.forEach(function (it) {
+          var key = chapterKey(it);
+          if (!map[key]) {
+            map[key] = { id: key, name: chapterNameOf(bank, key), items: [] };
+            order.push(key);
+          }
+          map[key].items.push(it);
+        });
+        order.forEach(function (key) {
+          if (map[key].items.length) group.chapters.push(map[key]);
+        });
+      } else {
+        group.items = items;
+      }
+      groups.push(group);
+      if (group.chapters.length) {
+        group.chapters.forEach(function (ch) { flat = flat.concat(ch.items); });
+      } else {
+        flat = flat.concat(group.items);
+      }
+    });
+    browse.items = flat;
+    browse.groups = groups;
+  }
+
+  function updateBrowseHeader() {
+    var banks = activeBanks();
+    var total = browse.items.length;
+    var names = banks.map(function (b) { return b.name; });
+    var label = names.length > 2
+      ? names.slice(0, 2).join('、') + ' 等 ' + names.length + ' 个科目'
+      : names.join('、');
+    $('browseTitle').textContent = '浏览题目';
+    $('browseSub').textContent = total
+      ? label + ' · 共 ' + total + ' 题 · 全部题型与章节 · 答案直接标注'
+      : '当前所选科目没有可浏览的题目';
+    document.title = 'Exercises · 浏览题目';
+  }
+
+  function syncBrowseModeUI() {
+    var seg = $('browseModeSeg');
+    seg.dataset.v = browse.mode === 'doc' ? 'doc' : 'quiz';
+    $$('button', seg).forEach(function (b) {
+      var on = b.dataset.mode === browse.mode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    $('browseTip').textContent = browse.mode === 'doc'
+      ? '连续上下滑动查看，答案在每题下方'
+      : '答案直接标注，无需作答';
+  }
+
+  /* 打开浏览：按当前所选科目重建列表；上次停留的形式保留，题目从第 1 题开始 */
+  function openBrowse() {
+    buildBrowseData();
+    browse.idx = 0;
+    if (browse.seek) browseEndSeek(false);
+    browseHideTip();
+    show('browse');
+  }
+
+  function renderBrowseView() {
+    updateBrowseHeader();
+    syncBrowseModeUI();
+    var empty = !browse.items.length;
+    $('browseEmpty').classList.toggle('hidden', !empty);
+    $('browseToolbar').classList.toggle('hidden', empty);
+    $('browseQuiz').classList.toggle('hidden', empty || browse.mode !== 'quiz');
+    $('browseDoc').classList.toggle('hidden', empty || browse.mode !== 'doc');
+    if (empty) return;
+    if (browse.mode === 'doc') renderBrowseDoc(browse.idx, false);
+    else renderBrowseQuiz(0, false);
+  }
+
+  function browseChapterName(bank, item) {
+    var key = chapterKey(item);
+    if (key === UNCAT) return '其他';
+    return chapterNameOf(bank, item.chapter || '');
+  }
+
+  function buildBrowseOptions(item) {
+    var box = $('bOpts');
+    box.textContent = '';
+    box.className = 'opts' + (item.type === 'judge' ? ' judge' : '');
+    box.dataset.type = item.type;
+    var ansKeys = item.type === 'judge' ? [item.answer] : item.answer.split('');
+    var frag = document.createDocumentFragment();
+    item.options.forEach(function (o, i) {
+      var ok = ansKeys.indexOf(o.key) >= 0;
+      var el = document.createElement('div');
+      el.className = 'opt reveal' + (ok ? ' correct' : '');
+      el.style.setProperty('--i', String(i));
+      el.dataset.key = o.key;
+      var key = document.createElement('span');
+      key.className = 'key';
+      key.setAttribute('aria-hidden', 'true');
+      key.textContent = o.key;
+      var txt = document.createElement('span');
+      txt.className = 'txt';
+      txt.textContent = o.text;
+      var mark = document.createElement('span');
+      mark.className = 'mark';
+      mark.setAttribute('aria-hidden', 'true');
+      mark.textContent = ok ? '✓' : '';
+      el.append(key, txt, mark);
+      if (ok) el.setAttribute('aria-label', o.key + '. ' + o.text + '（正确答案）');
+      frag.appendChild(el);
+    });
+    box.appendChild(frag);
+  }
+
+  function renderBrowseQuiz(dir, animate) {
+    var items = browse.items;
+    var len = items.length;
+    if (!len) return;
+    if (browse.idx < 0) browse.idx = 0;
+    if (browse.idx >= len) browse.idx = len - 1;
+    var idx = browse.idx;
+    var item = items[idx];
+
+    browseHideTip();
+    browseSetAt(idx, len);
+    $('bCounter').textContent = (idx + 1) + ' / ' + len;
+    var pr = $('bProgress');
+    pr.setAttribute('aria-valuenow', String(idx + 1));
+    pr.setAttribute('aria-valuemax', String(len));
+    pr.setAttribute('aria-valuetext', '第 ' + (idx + 1) + ' 题，共 ' + len + ' 题');
+
+    var tag = $('bTag');
+    tag.className = 'tag ' + item.type;
+    tag.textContent = TYPE_LABEL[item.type] || item.type;
+
+    var bank = bankById(item.bankId);
+    var chTag = $('bChapterTag');
+    if (bank && bank.chapters && bank.chapters.length) {
+      chTag.textContent = browseChapterName(bank, item);
+      chTag.classList.remove('hidden');
+    } else {
+      chTag.classList.add('hidden');
+      chTag.textContent = '';
+    }
+    var bankTag = $('bBankTag');
+    bankTag.textContent = item.bankName;
+    bankTag.classList.toggle('hidden', activeBanks().length <= 1);
+    $('bQid').textContent = '题号 ' + item.id;
+
+    $('bStem').textContent = item.stem;
+    buildBrowseOptions(item);
+
+    var ans = $('bAns');
+    ans.textContent = '';
+    var head = document.createElement('div');
+    head.className = 'res-head';
+    var ico = document.createElement('span');
+    ico.className = 'res-ico';
+    ico.setAttribute('aria-hidden', 'true');
+    ico.textContent = '✓';
+    var title = document.createElement('span');
+    title.className = 'res-title';
+    title.textContent = '正确答案';
+    var val = document.createElement('span');
+    val.className = 'res-ans';
+    val.textContent = stdAnswerText(item);
+    head.append(ico, title, val);
+    ans.appendChild(head);
+    if (item.note) {
+      var note = document.createElement('div');
+      note.className = 'note';
+      note.textContent = '解析：' + item.note;
+      ans.appendChild(note);
+    }
+
+    $('bPrev').disabled = idx === 0;
+    $('bNext').disabled = idx === len - 1;
+
+    if (animate && !reduceMotion) {
+      perfBusy(420);
+      if ($('bCard').animate) {
+        $('bCard').animate(
+          [
+            { opacity: 0.25, transform: 'translateX(' + (dir < 0 ? -26 : 26) + 'px)' },
+            { opacity: 1, transform: 'translateX(0)' }
+          ],
+          { duration: 320, easing: 'cubic-bezier(0.22, 0.9, 0.24, 1)' }
+        );
+      }
+      pop($('bCounter'));
+    }
+  }
+
+  function makeDocQuestion(item, seq, idx) {
+    var art = document.createElement('article');
+    art.className = 'doc-q';
+    art.dataset.idx = String(idx);
+
+    var meta = document.createElement('div');
+    meta.className = 'doc-q-meta';
+    var no = document.createElement('span');
+    no.className = 'doc-no';
+    no.textContent = '第 ' + (seq + 1) + ' 题';
+    var tag = document.createElement('span');
+    tag.className = 'tag ' + item.type;
+    tag.textContent = TYPE_LABEL[item.type] || item.type;
+    var qid = document.createElement('span');
+    qid.className = 'doc-qid';
+    qid.textContent = '题号 ' + item.id;
+    meta.append(no, tag, qid);
+    art.appendChild(meta);
+
+    var stem = document.createElement('p');
+    stem.className = 'doc-stem';
+    stem.textContent = item.stem;
+    art.appendChild(stem);
+
+    var ansKeys = item.type === 'judge' ? [item.answer] : item.answer.split('');
+    var opts = document.createElement('div');
+    opts.className = 'doc-opts' + (item.type === 'judge' ? ' judge' : '');
+    item.options.forEach(function (o) {
+      var ok = ansKeys.indexOf(o.key) >= 0;
+      var row = document.createElement('div');
+      row.className = 'doc-opt' + (ok ? ' correct' : '');
+      if (item.type !== 'judge') {
+        var k = document.createElement('span');
+        k.className = 'k';
+        k.textContent = o.key + '.';
+        row.appendChild(k);
+      }
+      var t = document.createElement('span');
+      t.className = 't';
+      t.textContent = o.text;
+      row.appendChild(t);
+      var tick = document.createElement('span');
+      tick.className = 'tick';
+      tick.setAttribute('aria-hidden', 'true');
+      tick.textContent = ok ? '✓' : '';
+      row.appendChild(tick);
+      opts.appendChild(row);
+    });
+    art.appendChild(opts);
+
+    var ans = document.createElement('div');
+    ans.className = 'doc-ans';
+    var lab = document.createElement('span');
+    lab.className = 'doc-ans-label';
+    lab.textContent = '答案';
+    var val = document.createElement('span');
+    val.className = 'doc-ans-val';
+    val.textContent = stdAnswerText(item);
+    ans.append(lab, val);
+    if (item.note) {
+      var nt = document.createElement('span');
+      nt.className = 'doc-ans-note';
+      nt.textContent = '解析：' + item.note;
+      ans.appendChild(nt);
+    }
+    art.appendChild(ans);
+    return art;
+  }
+
+  function renderBrowseDoc(targetIdx, scrollToTarget) {
+    var box = $('browseDoc');
+    box.textContent = '';
+    if (!browse.items.length) return;
+    var frag = document.createDocumentFragment();
+    var seq = 0;
+    browse.groups.forEach(function (g) {
+      var bankHead = document.createElement('h2');
+      bankHead.className = 'doc-bank-title';
+      var bn = document.createElement('span');
+      bn.textContent = g.bank.name;
+      var bc = document.createElement('span');
+      bc.className = 'doc-bank-cnt';
+      bc.textContent = g.count + ' 题';
+      bankHead.append(bn, bc);
+      frag.appendChild(bankHead);
+
+      if (g.chapters.length) {
+        g.chapters.forEach(function (ch) {
+          var chHead = document.createElement('h3');
+          chHead.className = 'doc-ch-title';
+          var cn = document.createElement('span');
+          cn.textContent = ch.name;
+          var cc = document.createElement('span');
+          cc.className = 'micro';
+          cc.textContent = ch.items.length + ' 题';
+          chHead.append(cn, cc);
+          frag.appendChild(chHead);
+          ch.items.forEach(function (it) {
+            frag.appendChild(makeDocQuestion(it, seq, seq));
+            seq++;
+          });
+        });
+      } else {
+        g.items.forEach(function (it) {
+          frag.appendChild(makeDocQuestion(it, seq, seq));
+          seq++;
+        });
+      }
+    });
+    box.appendChild(frag);
+
+    var foot = document.createElement('div');
+    foot.className = 'doc-foot';
+    var topBtn = document.createElement('button');
+    topBtn.type = 'button';
+    topBtn.className = 'btn btn-ghost';
+    topBtn.textContent = '回到顶部';
+    topBtn.addEventListener('click', function () { scrollInstant(0); });
+    foot.appendChild(topBtn);
+    box.appendChild(foot);
+
+    if (scrollToTarget) {
+      var offset = ($('browseToolbar') ? $('browseToolbar').offsetHeight : 0) + 28;
+      if (targetIdx > 0) {
+        var el = box.querySelector('.doc-q[data-idx="' + targetIdx + '"]');
+        if (el) {
+          var top = el.getBoundingClientRect().top + (window.pageYOffset || document.documentElement.scrollTop || 0);
+          scrollInstant(top - offset);
+          return;
+        }
+      }
+      scrollInstant(0);
+    }
+  }
+
+  function browseVisibleIndex() {
+    var nodes = $('browseDoc').querySelectorAll('.doc-q');
+    if (!nodes.length) return 0;
+    var top = ($('browseToolbar') ? $('browseToolbar').offsetHeight : 0) + 26;
+    var bottom = window.innerHeight || document.documentElement.clientHeight;
+    // 当前正在阅读的题目：工具栏下沿以下仍有明显可见高度（≥24px）的第一道题
+    for (var i = 0; i < nodes.length; i++) {
+      var r = nodes[i].getBoundingClientRect();
+      if (r.bottom > top + 24) {
+        if (r.top >= bottom) break;
+        return parseInt(nodes[i].dataset.idx, 10) || 0;
+      }
+    }
+    return nodes.length - 1;
+  }
+
+  function setBrowseMode(mode) {
+    if (mode !== 'quiz' && mode !== 'doc') return;
+    if (mode === browse.mode) return;
+    if (browse.mode === 'doc') browse.idx = browseVisibleIndex();
+    if (browse.seek) browseEndSeek(false);
+    browseHideTip();
+    browse.mode = mode;
+    syncBrowseModeUI();
+    syncFooterHint();
+    if (mode === 'doc') {
+      $('browseQuiz').classList.add('hidden');
+      if (browse.items.length) {
+        $('browseDoc').classList.remove('hidden');
+        renderBrowseDoc(browse.idx, true);
+      } else {
+        $('browseDoc').classList.add('hidden');
+      }
+    } else {
+      $('browseDoc').classList.add('hidden');
+      if (browse.items.length) {
+        $('browseQuiz').classList.remove('hidden');
+        renderBrowseQuiz(0, false);
+        scrollInstant(0);
+      } else {
+        $('browseQuiz').classList.add('hidden');
+      }
+    }
+  }
+
+  function browseGo(dir) {
+    var len = browse.items.length;
+    if (len < 2) return;
+    var next = browse.idx + dir;
+    if (next < 0 || next >= len) return;
+    browse.idx = next;
+    renderBrowseQuiz(dir, true);
+  }
+
+  function leaveBrowse() {
+    if (browse.seek) browseEndSeek(false);
+    browseHideTip();
+    scrollInstant(0);
+    show('setup');
+  }
+
+  /* 刷题式进度条：点击 / 拖动 / 键盘跳题（与刷题页进度条交互一致） */
+  function browseSetAt(idx, len) {
+    var pct = ((idx + 1) / len * 100).toFixed(2) + '%';
+    $('bBar').style.width = pct;
+    $('bProgress').style.setProperty('--p', pct);
+  }
+  function browseHideTip() {
+    if (browse.tipTimer) { clearTimeout(browse.tipTimer); browse.tipTimer = 0; }
+    $('bProgress').classList.remove('tip-on');
+  }
+  function browsePlaceTip(idx, len) {
+    var pr = $('bProgress');
+    var tip = $('bBarTip');
+    tip.textContent = '第 ' + (idx + 1) + ' / ' + len + ' 题';
+    var w = pr.clientWidth;
+    var half = tip.offsetWidth / 2;
+    var x = Math.max(half + 2, Math.min(w - half - 2, w * (idx + 1) / len));
+    tip.style.left = x.toFixed(1) + 'px';
+  }
+  function browseSeekAt(clientX) {
+    var r = $('bProgress').getBoundingClientRect();
+    var len = browse.items.length;
+    var t = r.width > 0 ? (clientX - r.left) / r.width : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.max(0, Math.min(len - 1, Math.ceil(t * len) - 1));
+  }
+  function browseEndSeek(commit) {
+    if (!browse.seek) return;
+    var st = browse.seek;
+    browse.seek = null;
+    var pr = $('bProgress');
+    try {
+      if (pr.releasePointerCapture && pr.hasPointerCapture && pr.hasPointerCapture(st.pointerId)) pr.releasePointerCapture(st.pointerId);
+    } catch (e) { /* 忽略捕获释放失败 */ }
+    pr.classList.remove('seeking');
+    if (commit && st.idx !== browse.idx) {
+      var dir = st.idx > browse.idx ? 1 : -1;
+      browse.idx = st.idx;
+      renderBrowseQuiz(dir, true);
+    } else {
+      browseSetAt(browse.idx, browse.items.length);
+    }
+  }
+  function browseFlashTip(idx) {
+    browseHideTip();
+    browsePlaceTip(idx, browse.items.length);
+    $('bProgress').classList.add('tip-on');
+    browse.tipTimer = setTimeout(function () {
+      browse.tipTimer = 0;
+      $('bProgress').classList.remove('tip-on');
+    }, 900);
+  }
+  function bindBrowseSeek() {
+    var pr = $('bProgress'), tip = $('bBarTip');
+
+    pr.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (browse.items.length < 2) return;
+      e.preventDefault();
+      browseHideTip();
+      browse.seek = { pointerId: e.pointerId, idx: browse.idx };
+      try { pr.setPointerCapture(e.pointerId); } catch (err) { /* 旧浏览器忽略 */ }
+      pr.classList.add('seeking');
+      browse.seek.idx = browseSeekAt(e.clientX);
+      browseSetAt(browse.seek.idx, browse.items.length);
+      browsePlaceTip(browse.seek.idx, browse.items.length);
+    });
+    pr.addEventListener('pointermove', function (e) {
+      if (!browse.seek || e.pointerId !== browse.seek.pointerId) return;
+      e.preventDefault();
+      var idx = browseSeekAt(e.clientX);
+      if (idx === browse.seek.idx) return;
+      browse.seek.idx = idx;
+      browseSetAt(idx, browse.items.length);
+      browsePlaceTip(idx, browse.items.length);
+      if (!reduceMotion && tip.animate) tip.animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+    });
+    pr.addEventListener('pointerup', function (e) {
+      if (!browse.seek || e.pointerId !== browse.seek.pointerId) return;
+      browse.seek.idx = browseSeekAt(e.clientX);
+      browseEndSeek(true);
+    });
+    pr.addEventListener('pointercancel', function (e) {
+      if (browse.seek && e.pointerId === browse.seek.pointerId) browseEndSeek(false);
+    });
+    pr.addEventListener('lostpointercapture', function (e) {
+      if (browse.seek && e.pointerId === browse.seek.pointerId) browseEndSeek(false);
+    });
+    pr.addEventListener('keydown', function (e) {
+      var len = browse.items.length;
+      if (len < 2) return;
+      var idx = browse.idx;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') idx -= 1;
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') idx += 1;
+      else if (e.key === 'Home') idx = 0;
+      else if (e.key === 'End') idx = len - 1;
+      else if (e.key === 'PageUp') idx -= 5;
+      else if (e.key === 'PageDown') idx += 5;
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+      idx = Math.max(0, Math.min(len - 1, idx));
+      if (idx !== browse.idx) {
+        var dir = idx > browse.idx ? 1 : -1;
+        browse.idx = idx;
+        renderBrowseQuiz(dir, true);
+      }
+      browseFlashTip(browse.idx);
+    });
   }
 
   function startQuiz(fixedItems) {
@@ -2554,6 +3103,14 @@
       if (e.key === 'Escape') { e.preventDefault(); calcBack(); }
       return;
     }
+    if (currentView === 'browse') {
+      if (e.key === 'Escape') { e.preventDefault(); leaveBrowse(); return; }
+      if (browse.mode === 'quiz') {
+        if (e.key === 'ArrowRight') { e.preventDefault(); browseGo(1); return; }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); browseGo(-1); return; }
+      }
+      return;
+    }
     if (currentView !== 'quiz') return;
 
     var item = current();
@@ -2650,7 +3207,15 @@
       toast(state.shuffleOptions ? '已开启选项随机打乱' : '已关闭选项随机打乱');
     });
 
-    // 设置页：开始 / 主观题专区
+    // 设置页：浏览题目 / 开始 / 主观题专区
+    $('browseBtn').addEventListener('click', openBrowse);
+    $('browseBackBtn').addEventListener('click', leaveBrowse);
+    $$('#browseModeSeg button').forEach(function (b) {
+      b.addEventListener('click', function () { setBrowseMode(b.dataset.mode); });
+    });
+    $('bPrev').addEventListener('click', function () { browseGo(-1); });
+    $('bNext').addEventListener('click', function () { browseGo(1); });
+    bindBrowseSeek();
     $('startBtn').addEventListener('click', function () { startQuiz(null); });
     $('resumeBtn').addEventListener('click', resumeQuiz);
     $('openCalcBtn').addEventListener('click', function () { calcBankId = null; calcDir = 0; show('calcPage'); });
