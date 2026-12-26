@@ -1638,7 +1638,7 @@
     if (!el) return;
     if (currentView === 'browse') {
       el.textContent = browse.mode === 'doc'
-        ? '上下滑动查看 · 点击「回到顶部」回顶 · Esc 返回设置'
+        ? '上下滑动查看 · 右下角「顶部」快速回顶 · Esc 返回设置'
         : '← → 切换题目 · 进度条可拖动跳题 · Esc 返回设置';
     } else {
       el.textContent = DEFAULT_KBD_HINT;
@@ -2068,6 +2068,7 @@
     $('browseEmpty').classList.toggle('hidden', !empty);
     $('browseQuiz').classList.toggle('hidden', empty || browse.mode !== 'quiz');
     $('browseDoc').classList.toggle('hidden', empty || browse.mode !== 'doc');
+    $('docTopBtn').classList.toggle('hidden', empty || browse.mode !== 'doc');
     if (empty) return;
     if (browse.mode === 'doc') renderBrowseDoc(browse.idx, false);
     else renderBrowseQuiz(0, false);
@@ -2386,12 +2387,15 @@
       $('browseQuiz').classList.add('hidden');
       if (browse.items.length) {
         $('browseDoc').classList.remove('hidden');
+        $('docTopBtn').classList.remove('hidden');
         renderBrowseDoc(browse.idx, true);
       } else {
         $('browseDoc').classList.add('hidden');
+        $('docTopBtn').classList.add('hidden');
       }
     } else {
       $('browseDoc').classList.add('hidden');
+      $('docTopBtn').classList.add('hidden');
       if (browse.items.length) {
         $('browseQuiz').classList.remove('hidden');
         renderBrowseQuiz(0, false);
@@ -3594,6 +3598,7 @@
     });
     $('bPrev').addEventListener('click', function () { browseGo(-1); });
     $('bNext').addEventListener('click', function () { browseGo(1); });
+    $('docTopBtn').addEventListener('click', function () { scrollInstant(0); });
     bindBrowseSeek();
     $('startBtn').addEventListener('click', function () { startQuiz(null); });
     $('resumeBtn').addEventListener('click', resumeQuiz);
