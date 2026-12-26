@@ -1644,13 +1644,40 @@
       el.textContent = DEFAULT_KBD_HINT;
     }
   }
-  function scrollInstant(y) {
+  var topAnimRaf = 0;
+  function setScrollY(y) {
     var top = Math.max(0, y);
     try {
       window.scrollTo({ top: top, left: 0, behavior: 'instant' });
     } catch (e) {
       window.scrollTo(0, top);
     }
+  }
+  function cancelTopScroll() {
+    if (topAnimRaf) { cancelAnimationFrame(topAnimRaf); topAnimRaf = 0; }
+  }
+  function scrollInstant(y) {
+    cancelTopScroll();
+    setScrollY(y);
+  }
+  /* 平滑回顶：时长按滚动距离自适应，easeInOutCubic 缓入缓出；
+     用户主动滚动 / 按键 / 切换视图会立即中止并交还滚动控制 */
+  function scrollTopSmooth() {
+    cancelTopScroll();
+    var start = window.pageYOffset || document.documentElement.scrollTop || 0;
+    if (start <= 1) return;
+    if (reduceMotion) { setScrollY(0); return; }
+    var dur = Math.max(320, Math.min(680, 280 + start * 0.12));
+    var t0 = 0;
+    function step(now) {
+      if (!t0) t0 = now;
+      var p = Math.min(1, (now - t0) / dur);
+      var e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      setScrollY(start * (1 - e));
+      if (p < 1) topAnimRaf = requestAnimationFrame(step);
+      else { topAnimRaf = 0; setScrollY(0); }
+    }
+    topAnimRaf = requestAnimationFrame(step);
   }
 
   /* ---------- 浏览页筛选（与刷题设置同名选项、同一套交互，但状态独立） ---------- */
@@ -2341,7 +2368,7 @@
     topBtn.type = 'button';
     topBtn.className = 'btn btn-ghost';
     topBtn.textContent = '回到顶部';
-    topBtn.addEventListener('click', function () { scrollInstant(0); });
+    topBtn.addEventListener('click', function () { scrollTopSmooth(); });
     foot.appendChild(topBtn);
     box.appendChild(foot);
 
@@ -3445,6 +3472,7 @@
    * ============================================================ */
   function onKeyDown(e) {
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (topAnimRaf) cancelTopScroll();
 
     if (e.key === 'Escape') {
       var cpop = $('colorPop'), fpop = $('fxPop');
@@ -3598,7 +3626,10 @@
     });
     $('bPrev').addEventListener('click', function () { browseGo(-1); });
     $('bNext').addEventListener('click', function () { browseGo(1); });
-    $('docTopBtn').addEventListener('click', function () { scrollInstant(0); });
+    $('docTopBtn').addEventListener('click', function () { scrollTopSmooth(); });
+    window.addEventListener('wheel', cancelTopScroll, { passive: true });
+    window.addEventListener('touchstart', cancelTopScroll, { passive: true });
+    window.addEventListener('mousedown', cancelTopScroll, { passive: true });
     bindBrowseSeek();
     $('startBtn').addEventListener('click', function () { startQuiz(null); });
     $('resumeBtn').addEventListener('click', resumeQuiz);
