@@ -2421,12 +2421,10 @@
     var nodes = $('browseDoc').querySelectorAll('.doc-q');
     if (!nodes.length) return 0;
     var top = 12;
-    var bottom = window.innerHeight || document.documentElement.clientHeight;
-    // 当前正在阅读的题目：视口顶部以下仍有明显可见高度（≥24px）的第一道题
+    // 当前阅读位置：视口顶部以下仍有明显可见高度（≥24px）的第一道题；
+    // 如果第一道题尚未滚入视口（如停留在顶部标题与筛选区），取第一道题，而不是最后一题
     for (var i = 0; i < nodes.length; i++) {
-      var r = nodes[i].getBoundingClientRect();
-      if (r.bottom > top + 24) {
-        if (r.top >= bottom) break;
+      if (nodes[i].getBoundingClientRect().bottom > top + 24) {
         return parseInt(nodes[i].dataset.idx, 10) || 0;
       }
     }
