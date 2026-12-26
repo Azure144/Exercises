@@ -516,7 +516,7 @@
     });
   }
 
-  function bankChipEl(bank, on) {
+  function bankChipEl(bank, on, onPick) {
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'chip bank-chip' + (bank.mix ? ' mix' : '') + (on ? ' on' : '');
@@ -534,7 +534,9 @@
     cnt.textContent = bank.total + ' 题';
 
     btn.append(dot, name, cnt);
-    btn.addEventListener('click', function () { selectBank(bank.id); });
+    btn.addEventListener('click', function () {
+      if (onPick) onPick(bank.id); else selectBank(bank.id);
+    });
     return btn;
   }
 
@@ -1624,6 +1626,8 @@
     idx: 0,
     items: [],
     groups: [],
+    ordered: true,
+    cfg: null, // 浏览页自己的筛选（进入时从刷题设置复制，浏览内改动不影响刷题设置）
     seek: null,
     tipTimer: 0
   };
@@ -1649,12 +1653,307 @@
     }
   }
 
+  /* ---------- 浏览页筛选（与刷题设置同名选项、同一套交互，但状态独立） ---------- */
+  function initBrowseCfgFromSetup() {
+    browse.cfg = {
+      bankIds: state.bankIds === null ? null : state.bankIds.slice(),
+      chapters: state.chapters === null ? null : state.chapters.slice(),
+      types: { single: !!state.types.single, multiple: !!state.types.multiple, judge: !!state.types.judge },
+      order: state.order === 'order' ? 'order' : 'random'
+    };
+    bNormalizeBankSel();
+    var sb = bSingleBank();
+    if (!sb || !chapterChoosable(sb)) {
+      browse.cfg.chapters = null;
+    } else {
+      var keys = chapterList(sb).map(function (c) { return c.key; });
+      var picked = (browse.cfg.chapters || []).filter(function (k) { return keys.indexOf(k) >= 0; });
+      browse.cfg.chapters = (!picked.length || picked.length === keys.length)
+        ? null
+        : keys.filter(function (k) { return picked.indexOf(k) >= 0; });
+    }
+  }
+
+  function bActiveBanks() {
+    var banks = bankList();
+    if (!browse.cfg || browse.cfg.bankIds === null) return banks.slice();
+    return banks.filter(function (b) { return browse.cfg.bankIds.indexOf(b.id) >= 0; });
+  }
+  function bSingleBank() {
+    var act = bActiveBanks();
+    return act.length === 1 ? act[0] : null;
+  }
+  function bNormalizeBankSel() {
+    if (!browse.cfg) return;
+    var banks = bankList();
+    if (!banks.length) { browse.cfg.bankIds = null; return; }
+    if (browse.cfg.bankIds === null) return;
+    if (!Array.isArray(browse.cfg.bankIds)) browse.cfg.bankIds = [];
+    var valid = browse.cfg.bankIds.filter(function (id, i, a) {
+      return banks.some(function (b) { return b.id === id; }) && a.indexOf(id) === i;
+    });
+    if (!valid.length) valid = [banks[0].id];
+    if (valid.length === banks.length) { browse.cfg.bankIds = null; return; }
+    browse.cfg.bankIds = banks.map(function (b) { return b.id; }).filter(function (id) {
+      return valid.indexOf(id) >= 0;
+    });
+  }
+  function bSelectedChapterKeys(bank) {
+    var keys = chapterList(bank).map(function (c) { return c.key; });
+    if (!browse.cfg || browse.cfg.chapters === null) return keys;
+    var picked = browse.cfg.chapters.filter(function (k) { return keys.indexOf(k) >= 0; });
+    return picked.length ? picked : keys;
+  }
+  function bIsAllChapters(bank) {
+    return !browse.cfg || browse.cfg.chapters === null || bSelectedChapterKeys(bank).length === chapterList(bank).length;
+  }
+  function bChapterCounts(bank) {
+    var counts = {};
+    chapterList(bank).forEach(function (c) { counts[c.key] = 0; });
+    bank.questions.forEach(function (q) {
+      if (!browse.cfg.types[q.type]) return;
+      var k = chapterKey(q);
+      if (counts[k] !== undefined) counts[k]++;
+    });
+    return counts;
+  }
+
+  function renderBBankChips() {
+    var box = $('bBankChips');
+    box.textContent = '';
+    var banks = bankList();
+    bNormalizeBankSel();
+    if (!banks.length) {
+      $('bBrowseHint').textContent = '';
+      return;
+    }
+    var act = bActiveBanks();
+    var allMode = browse.cfg.bankIds === null;
+    $('bBrowseHint').textContent = banks.length > 1
+      ? (allMode ? '全部 ' + banks.length + ' 个科目 · 可多选' : '已选 ' + act.length + ' / ' + banks.length + ' 个科目 · 可多选')
+      : banks.length + ' 个科目';
+    if (banks.length > 1) {
+      var all = {
+        id: 'all', mix: true, name: '全部混合',
+        total: banks.reduce(function (n, b) { return n + b.questions.length; }, 0)
+      };
+      box.appendChild(bankChipEl(all, allMode, selectBBank));
+    }
+    banks.forEach(function (b) {
+      var on = banks.length === 1 ? true : (!allMode && browse.cfg.bankIds.indexOf(b.id) >= 0);
+      box.appendChild(bankChipEl({ id: b.id, name: b.name, total: b.questions.length }, on, selectBBank));
+    });
+  }
+
+  function selectBBank(id) {
+    var banks = bankList();
+    if (!banks.length || !browse.cfg) return;
+    bNormalizeBankSel();
+    var allIds = banks.map(function (b) { return b.id; });
+    var allMode = browse.cfg.bankIds === null;
+    var cur = bActiveBanks().map(function (b) { return b.id; });
+    if (id === 'all') {
+      if (allMode) {
+        pulse($('bBankChips').querySelector('.bank-chip.mix'));
+        return;
+      }
+      browse.cfg.bankIds = null;
+    } else if (allMode) {
+      browse.cfg.bankIds = [id];
+    } else if (cur.length === 1 && cur[0] === id) {
+      pulse($('bBankChips').querySelector('.bank-chip.on'));
+      return;
+    } else {
+      var next = cur.indexOf(id) >= 0
+        ? cur.filter(function (x) { return x !== id; })
+        : cur.concat([id]);
+      if (!next.length) next = cur.slice();
+      browse.cfg.bankIds = next.length === allIds.length
+        ? null
+        : allIds.filter(function (x) { return next.indexOf(x) >= 0; });
+    }
+    browse.cfg.chapters = null;
+    bAfterFilterChange();
+    var pulseId = browse.cfg.bankIds === null ? 'all' : id;
+    pulse($('bBankChips').querySelector('.bank-chip[data-bank="' + pulseId + '"]'));
+  }
+
+  function syncBChapterChips() {
+    if (!browse.cfg) return;
+    var bank = bSingleBank();
+    var box = $('bChapterChips');
+    if (!box || !chapterChoosable(bank)) return;
+    var list = chapterList(bank);
+    var allMode = bIsAllChapters(bank);
+    var picked = bSelectedChapterKeys(bank);
+    var counts = bChapterCounts(bank);
+    var total = 0;
+    list.forEach(function (c) { total += counts[c.key] || 0; });
+    $$('.chapter-chip', box).forEach(function (btn) {
+      var isAll = btn.dataset.all === '1';
+      var on = isAll ? allMode : (!allMode && picked.indexOf(btn.dataset.chapter) >= 0);
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.querySelector('.cnt').textContent = String(isAll ? total : (counts[btn.dataset.chapter] || 0));
+    });
+    var hint = $('bChapterHint');
+    if (hint) {
+      hint.textContent = allMode
+        ? '全部 ' + list.length + ' 章'
+        : '已选 ' + picked.length + ' / ' + list.length + ' 章';
+    }
+  }
+
+  function renderBChapterChips() {
+    var field = $('bChapterField'), box = $('bChapterChips');
+    var bank = bSingleBank();
+    if (!chapterChoosable(bank)) {
+      field.classList.add('hidden');
+      box.textContent = '';
+      $('bChapterHint').textContent = '';
+      return;
+    }
+    field.classList.remove('hidden');
+    box.textContent = '';
+    function makeChip(label, key, all) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip chapter-chip' + (all ? ' all-chip' : '');
+      btn.setAttribute('aria-pressed', 'false');
+      if (all) btn.dataset.all = '1'; else btn.dataset.chapter = key;
+      var nm = document.createElement('span');
+      nm.className = 'ch-name';
+      nm.textContent = label;
+      var cnt = document.createElement('span');
+      cnt.className = 'cnt';
+      cnt.textContent = '0';
+      btn.append(nm, cnt);
+      btn.addEventListener('click', function () {
+        if (all) bChooseAllChapters(); else bToggleChapter(key);
+      });
+      return btn;
+    }
+    box.appendChild(makeChip('全部章节', '', true));
+    chapterList(bank).forEach(function (c) { box.appendChild(makeChip(c.name, c.key, false)); });
+    syncBChapterChips();
+  }
+
+  function bToggleChapter(key) {
+    var bank = bSingleBank();
+    if (!chapterChoosable(bank)) return;
+    var keys = chapterList(bank).map(function (c) { return c.key; });
+    var picked = bIsAllChapters(bank) ? [] : bSelectedChapterKeys(bank).slice();
+    var i = picked.indexOf(key);
+    if (i >= 0) picked.splice(i, 1); else picked.push(key);
+    picked = keys.filter(function (k) { return picked.indexOf(k) >= 0; });
+    browse.cfg.chapters = (!picked.length || picked.length === keys.length) ? null : picked;
+    bAfterFilterChange();
+    pulse($('bChapterChips').querySelector('.chapter-chip[data-chapter="' + key + '"]'));
+  }
+
+  function bChooseAllChapters() {
+    var bank = bSingleBank();
+    if (!chapterChoosable(bank)) return;
+    var allChip = $('bChapterChips').querySelector('.chapter-chip[data-all="1"]');
+    if (bIsAllChapters(bank)) { pulse(allChip); return; }
+    browse.cfg.chapters = null;
+    bAfterFilterChange();
+    pulse($('bChapterChips').querySelector('.chapter-chip[data-all="1"]'));
+  }
+
+  function buildBTypeChips() {
+    var box = $('bTypeChips');
+    box.textContent = '';
+    TYPE_ORDER.forEach(function (t) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip type-chip';
+      btn.dataset.type = t;
+      btn.innerHTML =
+        '<span class="tick" aria-hidden="true"><svg viewBox="0 0 12 10" fill="none"><path d="M1.6 5.2l3 3 5.8-6.6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+        '<span>' + TYPE_LABEL[t] + '</span><span class="cnt">0</span>';
+      btn.addEventListener('click', function () {
+        if (btn.disabled || !browse.cfg) return;
+        browse.cfg.types[t] = !browse.cfg.types[t];
+        bAfterFilterChange();
+        pulse(btn);
+      });
+      box.appendChild(btn);
+    });
+  }
+
+  function refreshBTypeChips() {
+    if (!browse.cfg) return;
+    var counts = typeCounts(bActiveBanks());
+    $$('#bTypeChips .type-chip').forEach(function (btn) {
+      var t = btn.dataset.type;
+      var c = counts[t] || 0;
+      var on = c > 0 && !!browse.cfg.types[t];
+      btn.disabled = c === 0;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.querySelector('.cnt').textContent = c;
+    });
+  }
+
+  function syncBOrderUI() {
+    if (!browse.cfg) return;
+    var seg = $('bOrderSeg');
+    seg.dataset.v = browse.cfg.order;
+    $$('button', seg).forEach(function (b) {
+      var on = b.dataset.v === browse.cfg.order;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function updateBAvail() {
+    if (!browse.cfg) return;
+    var avail = $('bAvailHint');
+    if (!bankList().length) {
+      avail.innerHTML = '<span class="micro">暂无题库：请在仓库的 banks/ 目录添加题库文件，并在 index.html 中引入。</span>';
+      return;
+    }
+    var n = browse.items.length;
+    var counts = { single: 0, multiple: 0, judge: 0 };
+    browse.items.forEach(function (it) { counts[it.type]++; });
+    var parts = ['<span class="pulse-dot"></span>'];
+    if (!n) {
+      parts.push('<span>当前没有符合条件的题目，请至少选择一种有题目的题型或调整科目 / 章节</span>');
+    } else {
+      parts.push('<span>当前可浏览 <b>' + n + '</b> 题</span>');
+      parts.push('<span class="sep">·</span><span>单选 ' + counts.single + '</span>');
+      parts.push('<span class="sep">·</span><span>多选 ' + counts.multiple + '</span>');
+      parts.push('<span class="sep">·</span><span>判断 ' + counts.judge + '</span>');
+      var bank = bSingleBank();
+      if (bank && chapterChoosable(bank)) {
+        var picked = bSelectedChapterKeys(bank);
+        var chTotal = chapterList(bank).length;
+        if (picked.length < chTotal) {
+          parts.push('<span class="sep">·</span><span>已选 <b>' + picked.length + '</b> / ' + chTotal + ' 章</span>');
+        }
+      }
+    }
+    avail.innerHTML = parts.join('');
+    pop(avail);
+  }
+
   function buildBrowseData() {
     var flat = [], groups = [];
-    activeBanks().forEach(function (bank) {
+    var cfg = browse.cfg;
+    if (!cfg) { browse.items = []; browse.groups = []; browse.ordered = true; return; }
+    var sb = bSingleBank();
+    bActiveBanks().forEach(function (bank) {
       var qs = bank.questions || [];
       if (!qs.length) return;
-      var items = qs.map(function (q) { return makeItem(q, bank); });
+      var chFilter = (sb && sb.id === bank.id && chapterChoosable(bank)) ? bSelectedChapterKeys(bank) : null;
+      var items = [];
+      qs.forEach(function (q) {
+        if (!cfg.types[q.type]) return;
+        if (chFilter && chFilter.indexOf(chapterKey(q)) < 0) return;
+        items.push(makeItem(q, bank));
+      });
+      if (!items.length) return;
       var group = { bank: bank, count: items.length, chapters: [], items: [] };
       var chs = chapterList(bank);
       if (chs.length) {
@@ -1684,12 +1983,23 @@
         flat = flat.concat(group.items);
       }
     });
+    browse.ordered = cfg.order !== 'random';
+    if (!browse.ordered) shuffle(flat);
     browse.items = flat;
     browse.groups = groups;
   }
 
+  function renderBrowseFilters() {
+    if (!browse.cfg) return;
+    renderBBankChips();
+    renderBChapterChips();
+    refreshBTypeChips();
+    syncBOrderUI();
+    updateBAvail();
+  }
+
   function updateBrowseHeader() {
-    var banks = activeBanks();
+    var banks = bActiveBanks();
     var total = browse.items.length;
     var names = banks.map(function (b) { return b.name; });
     var label = names.length > 2
@@ -1697,8 +2007,8 @@
       : names.join('、');
     $('browseTitle').textContent = '浏览题目';
     $('browseSub').textContent = total
-      ? label + ' · 共 ' + total + ' 题 · 全部题型与章节 · 答案直接标注'
-      : '当前所选科目没有可浏览的题目';
+      ? (label ? label + ' · ' : '') + '当前筛选 ' + total + ' 题 · 答案直接标注'
+      : (label ? label + ' · ' : '') + '当前筛选没有符合条件的题目';
     document.title = 'Exercises · 浏览题目';
   }
 
@@ -1710,13 +2020,42 @@
       b.classList.toggle('on', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    $('browseTip').textContent = browse.mode === 'doc'
-      ? '连续上下滑动查看，答案在每题下方'
-      : '答案直接标注，无需作答';
   }
 
-  /* 打开浏览：按当前所选科目重建列表；上次停留的形式保留，题目从第 1 题开始 */
+  /* 筛选变化后：重建列表、重绘选项与内容，回到第 1 题与页面顶部 */
+  function bAfterFilterChange() {
+    if (!browse.cfg) return;
+    bNormalizeBankSel();
+    var sb = bSingleBank();
+    if (!sb || !chapterChoosable(sb)) {
+      browse.cfg.chapters = null;
+    } else {
+      var keys = chapterList(sb).map(function (c) { return c.key; });
+      if (browse.cfg.chapters) {
+        var picked = browse.cfg.chapters.filter(function (k) { return keys.indexOf(k) >= 0; });
+        browse.cfg.chapters = (!picked.length || picked.length === keys.length)
+          ? null
+          : keys.filter(function (k) { return picked.indexOf(k) >= 0; });
+      }
+    }
+    if (browse.seek) browseEndSeek(false);
+    browseHideTip();
+    buildBrowseData();
+    browse.idx = 0;
+    if (currentView !== 'browse') return;
+    renderBBankChips();
+    renderBChapterChips();
+    refreshBTypeChips();
+    syncBOrderUI();
+    updateBAvail();
+    updateBrowseHeader();
+    renderBrowseStage();
+    scrollInstant(0);
+  }
+
+  /* 打开浏览：每次进入时把当前刷题设置复制为浏览筛选（浏览内改动独立生效、不写回刷题设置） */
   function openBrowse() {
+    initBrowseCfgFromSetup();
     buildBrowseData();
     browse.idx = 0;
     if (browse.seek) browseEndSeek(false);
@@ -1724,17 +2063,21 @@
     show('browse');
   }
 
-  function renderBrowseView() {
-    updateBrowseHeader();
-    syncBrowseModeUI();
+  function renderBrowseStage() {
     var empty = !browse.items.length;
     $('browseEmpty').classList.toggle('hidden', !empty);
-    $('browseToolbar').classList.toggle('hidden', empty);
     $('browseQuiz').classList.toggle('hidden', empty || browse.mode !== 'quiz');
     $('browseDoc').classList.toggle('hidden', empty || browse.mode !== 'doc');
     if (empty) return;
     if (browse.mode === 'doc') renderBrowseDoc(browse.idx, false);
     else renderBrowseQuiz(0, false);
+  }
+
+  function renderBrowseView() {
+    renderBrowseFilters();
+    updateBrowseHeader();
+    syncBrowseModeUI();
+    renderBrowseStage();
   }
 
   function browseChapterName(bank, item) {
@@ -1806,7 +2149,7 @@
     }
     var bankTag = $('bBankTag');
     bankTag.textContent = item.bankName;
-    bankTag.classList.toggle('hidden', activeBanks().length <= 1);
+    bankTag.classList.toggle('hidden', bActiveBanks().length <= 1);
     $('bQid').textContent = '题号 ' + item.id;
 
     $('bStem').textContent = item.stem;
@@ -1853,7 +2196,7 @@
     }
   }
 
-  function makeDocQuestion(item, seq, idx) {
+  function makeDocQuestion(item, seq, idx, withCtx) {
     var art = document.createElement('article');
     art.className = 'doc-q';
     art.dataset.idx = String(idx);
@@ -1866,10 +2209,19 @@
     var tag = document.createElement('span');
     tag.className = 'tag ' + item.type;
     tag.textContent = TYPE_LABEL[item.type] || item.type;
+    meta.append(no, tag);
+    if (withCtx) {
+      var b = bankById(item.bankId);
+      var ctxt = item.bankName + (b && b.chapters && b.chapters.length ? ' · ' + browseChapterName(b, item) : '');
+      var ctx = document.createElement('span');
+      ctx.className = 'doc-ctx';
+      ctx.textContent = ctxt;
+      meta.appendChild(ctx);
+    }
     var qid = document.createElement('span');
     qid.className = 'doc-qid';
     qid.textContent = '题号 ' + item.id;
-    meta.append(no, tag, qid);
+    meta.appendChild(qid);
     art.appendChild(meta);
 
     var stem = document.createElement('p');
@@ -1928,40 +2280,58 @@
     if (!browse.items.length) return;
     var frag = document.createDocumentFragment();
     var seq = 0;
-    browse.groups.forEach(function (g) {
-      var bankHead = document.createElement('h2');
-      bankHead.className = 'doc-bank-title';
-      var bn = document.createElement('span');
-      bn.textContent = g.bank.name;
-      var bc = document.createElement('span');
-      bc.className = 'doc-bank-cnt';
-      bc.textContent = g.count + ' 题';
-      bankHead.append(bn, bc);
-      frag.appendChild(bankHead);
 
-      if (g.chapters.length) {
-        g.chapters.forEach(function (ch) {
-          var chHead = document.createElement('h3');
-          chHead.className = 'doc-ch-title';
-          var cn = document.createElement('span');
-          cn.textContent = ch.name;
-          var cc = document.createElement('span');
-          cc.className = 'micro';
-          cc.textContent = ch.items.length + ' 题';
-          chHead.append(cn, cc);
-          frag.appendChild(chHead);
-          ch.items.forEach(function (it) {
-            frag.appendChild(makeDocQuestion(it, seq, seq));
+    if (browse.ordered) {
+      browse.groups.forEach(function (g) {
+        var bankHead = document.createElement('h2');
+        bankHead.className = 'doc-bank-title';
+        var bn = document.createElement('span');
+        bn.textContent = g.bank.name;
+        var bc = document.createElement('span');
+        bc.className = 'doc-bank-cnt';
+        bc.textContent = g.count + ' 题';
+        bankHead.append(bn, bc);
+        frag.appendChild(bankHead);
+
+        if (g.chapters.length) {
+          g.chapters.forEach(function (ch) {
+            var chHead = document.createElement('h3');
+            chHead.className = 'doc-ch-title';
+            var cn = document.createElement('span');
+            cn.textContent = ch.name;
+            var cc = document.createElement('span');
+            cc.className = 'micro';
+            cc.textContent = ch.items.length + ' 题';
+            chHead.append(cn, cc);
+            frag.appendChild(chHead);
+            ch.items.forEach(function (it) {
+              frag.appendChild(makeDocQuestion(it, seq, seq, false));
+              seq++;
+            });
+          });
+        } else {
+          g.items.forEach(function (it) {
+            frag.appendChild(makeDocQuestion(it, seq, seq, false));
             seq++;
           });
-        });
-      } else {
-        g.items.forEach(function (it) {
-          frag.appendChild(makeDocQuestion(it, seq, seq));
-          seq++;
-        });
-      }
-    });
+        }
+      });
+    } else {
+      // 随机顺序：不再按章节分组，每题标注所属科目 / 章节
+      var randHead = document.createElement('h2');
+      randHead.className = 'doc-bank-title';
+      var rn = document.createElement('span');
+      rn.textContent = '随机顺序';
+      var rc = document.createElement('span');
+      rc.className = 'doc-bank-cnt';
+      rc.textContent = browse.items.length + ' 题';
+      randHead.append(rn, rc);
+      frag.appendChild(randHead);
+      browse.items.forEach(function (it) {
+        frag.appendChild(makeDocQuestion(it, seq, seq, true));
+        seq++;
+      });
+    }
     box.appendChild(frag);
 
     var foot = document.createElement('div');
@@ -1975,12 +2345,11 @@
     box.appendChild(foot);
 
     if (scrollToTarget) {
-      var offset = ($('browseToolbar') ? $('browseToolbar').offsetHeight : 0) + 28;
       if (targetIdx > 0) {
         var el = box.querySelector('.doc-q[data-idx="' + targetIdx + '"]');
         if (el) {
           var top = el.getBoundingClientRect().top + (window.pageYOffset || document.documentElement.scrollTop || 0);
-          scrollInstant(top - offset);
+          scrollInstant(top - 16);
           return;
         }
       }
@@ -1991,9 +2360,9 @@
   function browseVisibleIndex() {
     var nodes = $('browseDoc').querySelectorAll('.doc-q');
     if (!nodes.length) return 0;
-    var top = ($('browseToolbar') ? $('browseToolbar').offsetHeight : 0) + 26;
+    var top = 12;
     var bottom = window.innerHeight || document.documentElement.clientHeight;
-    // 当前正在阅读的题目：工具栏下沿以下仍有明显可见高度（≥24px）的第一道题
+    // 当前正在阅读的题目：视口顶部以下仍有明显可见高度（≥24px）的第一道题
     for (var i = 0; i < nodes.length; i++) {
       var r = nodes[i].getBoundingClientRect();
       if (r.bottom > top + 24) {
@@ -2051,6 +2420,7 @@
 
   /* 刷题式进度条：点击 / 拖动 / 键盘跳题（与刷题页进度条交互一致） */
   function browseSetAt(idx, len) {
+    if (!len) return;
     var pct = ((idx + 1) / len * 100).toFixed(2) + '%';
     $('bBar').style.width = pct;
     $('bProgress').style.setProperty('--p', pct);
@@ -3213,6 +3583,15 @@
     $$('#browseModeSeg button').forEach(function (b) {
       b.addEventListener('click', function () { setBrowseMode(b.dataset.mode); });
     });
+    $$('#bOrderSeg button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!browse.cfg) return;
+        if (browse.cfg.order === b.dataset.v) { pulse(b); return; }
+        browse.cfg.order = b.dataset.v === 'order' ? 'order' : 'random';
+        bAfterFilterChange();
+        pulse(b);
+      });
+    });
     $('bPrev').addEventListener('click', function () { browseGo(-1); });
     $('bNext').addEventListener('click', function () { browseGo(1); });
     bindBrowseSeek();
@@ -3258,6 +3637,7 @@
     syncFxUI();
     loadCfg();
     buildTypeChips();
+    buildBTypeChips();
     renderBankChips();
     renderChapterChips();
     updateBrandText();

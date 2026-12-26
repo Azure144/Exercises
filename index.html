@@ -217,25 +217,57 @@
   <!-- ==================== 浏览题目（直接标注答案，不参与作答统计） ==================== -->
   <section id="browse" class="view hidden" aria-label="浏览题目">
     <div class="browse-head">
-      <button class="icon-btn" id="browseBackBtn" type="button" aria-label="返回刷题设置" title="返回设置">
+      <button class="browse-exit" id="browseBackBtn" type="button" aria-label="退出浏览，返回刷题设置" title="退出浏览，返回刷题设置">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        <span>退出</span>
       </button>
       <div class="browse-top-text">
         <h2 class="browse-title" id="browseTitle">浏览题目</h2>
         <p class="browse-sub" id="browseSub"></p>
       </div>
-    </div>
-
-    <div class="browse-toolbar" id="browseToolbar">
       <div class="seg browse-mode" id="browseModeSeg" data-v="quiz" role="tablist" aria-label="浏览形式">
         <span class="seg-thumb" aria-hidden="true"></span>
         <button type="button" data-mode="quiz" class="on" role="tab" aria-selected="true" aria-controls="browseQuiz">刷题式</button>
         <button type="button" data-mode="doc" role="tab" aria-selected="false" aria-controls="browseDoc">文档式</button>
       </div>
-      <span class="micro browse-tip" id="browseTip">答案直接标注，无需作答</span>
     </div>
 
-    <div class="glass card empty hidden" id="browseEmpty">当前所选科目没有可浏览的题目。</div>
+    <div class="glass card browse-filters" id="browseFilters">
+      <div class="field">
+        <div class="field-head">
+          <span class="label">选择科目</span>
+          <span class="micro" id="bBrowseHint"></span>
+        </div>
+        <div class="chips" id="bBankChips" role="group" aria-label="浏览选择科目"></div>
+      </div>
+
+      <div class="field hidden" id="bChapterField">
+        <div class="field-head">
+          <span class="label">章节范围</span>
+          <span class="micro" id="bChapterHint"></span>
+        </div>
+        <div class="chips" id="bChapterChips" role="group" aria-label="浏览章节范围" aria-describedby="bChapterHint"></div>
+      </div>
+
+      <div class="field two-col browse-last-row">
+        <div>
+          <span class="label">题型范围</span>
+          <div class="chips" id="bTypeChips" role="group" aria-label="浏览题型范围"></div>
+        </div>
+        <div>
+          <span class="label">出题顺序</span>
+          <div class="seg" id="bOrderSeg" data-v="order" role="group" aria-label="浏览出题顺序">
+            <span class="seg-thumb" aria-hidden="true"></span>
+            <button type="button" data-v="random">随机打乱</button>
+            <button type="button" data-v="order" class="on">按顺序</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="avail" id="bAvailHint" aria-live="polite"></div>
+    </div>
+
+    <div class="glass card empty hidden" id="browseEmpty">当前筛选条件下没有可浏览的题目，请调整上方科目、章节或题型。</div>
 
     <div id="browseQuiz" role="tabpanel" aria-label="刷题式浏览">
       <div class="browse-quiz-top">
