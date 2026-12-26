@@ -1621,8 +1621,14 @@ input[type="number"]:focus {
   color: var(--ink); font-family: inherit; font-size: 13px; font-weight: 700; line-height: 1;
   cursor: pointer; user-select: none;
   box-shadow: var(--shadow-soft), inset 0 1px 0 var(--sheen-border);
-  transition: transform 0.22s var(--spring), background 0.22s ease, border-color 0.22s ease;
+  transition: transform 0.22s var(--spring), background 0.22s ease, border-color 0.22s ease, opacity 0.22s ease, visibility 0s linear 0s;
   animation: docTopIn 0.3s var(--spring) backwards;
+}
+.doc-top.is-out {
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translateY(12px) scale(0.88);
+  animation: none;
+  transition: transform 0.24s var(--spring), opacity 0.2s ease, visibility 0s linear 0.2s;
 }
 .doc-top svg { width: 16px; height: 16px; flex: none; }
 .doc-top:hover { background: var(--chip-hover); border-color: color-mix(in srgb, var(--brand) 38%, var(--chip-brd)); transform: translateY(-2px); }

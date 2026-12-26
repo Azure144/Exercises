@@ -1680,6 +1680,39 @@
     topAnimRaf = requestAnimationFrame(step);
   }
 
+  /* ---------- 悬浮「顶部」按钮：文档末尾「回到顶部」进入视口时淡出，离开视口再淡入 ---------- */
+  var docFootEl = null;
+  var docFootObs = null;
+  var docFootFallbackBound = false;
+  function setDocTopOut(out) {
+    var btn = $('docTopBtn');
+    if (btn) btn.classList.toggle('is-out', !!out);
+  }
+  function syncDocTopByFoot() {
+    if (!docFootEl) { setDocTopOut(false); return; }
+    var r = docFootEl.getBoundingClientRect();
+    var vh = window.innerHeight || document.documentElement.clientHeight;
+    setDocTopOut(r.top < vh && r.bottom > 0);
+  }
+  function watchDocFoot(foot) {
+    if (docFootObs) { docFootObs.disconnect(); docFootObs = null; }
+    docFootEl = foot || null;
+    if (!docFootEl) { setDocTopOut(false); return; }
+    if (typeof IntersectionObserver === 'function') {
+      docFootObs = new IntersectionObserver(function (entries) {
+        for (var i = 0; i < entries.length; i++) {
+          if (entries[i].target === docFootEl) setDocTopOut(entries[i].isIntersecting);
+        }
+      }, { root: null, rootMargin: '0px', threshold: 0 });
+      docFootObs.observe(docFootEl);
+    } else if (!docFootFallbackBound) {
+      docFootFallbackBound = true;
+      window.addEventListener('scroll', function () { if (!docFootObs && docFootEl) syncDocTopByFoot(); }, { passive: true });
+      window.addEventListener('resize', function () { if (!docFootObs && docFootEl) syncDocTopByFoot(); });
+    }
+    syncDocTopByFoot();
+  }
+
   /* ---------- 浏览页筛选（与刷题设置同名选项、同一套交互，但状态独立） ---------- */
   function initBrowseCfgFromSetup() {
     browse.cfg = {
@@ -2096,7 +2129,7 @@
     $('browseQuiz').classList.toggle('hidden', empty || browse.mode !== 'quiz');
     $('browseDoc').classList.toggle('hidden', empty || browse.mode !== 'doc');
     $('docTopBtn').classList.toggle('hidden', empty || browse.mode !== 'doc');
-    if (empty) return;
+    if (empty) { watchDocFoot(null); return; }
     if (browse.mode === 'doc') renderBrowseDoc(browse.idx, false);
     else renderBrowseQuiz(0, false);
   }
@@ -2305,7 +2338,7 @@
   function renderBrowseDoc(targetIdx, scrollToTarget) {
     var box = $('browseDoc');
     box.textContent = '';
-    if (!browse.items.length) return;
+    if (!browse.items.length) { watchDocFoot(null); return; }
     var frag = document.createDocumentFragment();
     var seq = 0;
 
@@ -2373,16 +2406,15 @@
     box.appendChild(foot);
 
     if (scrollToTarget) {
-      if (targetIdx > 0) {
-        var el = box.querySelector('.doc-q[data-idx="' + targetIdx + '"]');
-        if (el) {
-          var top = el.getBoundingClientRect().top + (window.pageYOffset || document.documentElement.scrollTop || 0);
-          scrollInstant(top - 16);
-          return;
-        }
+      var targetEl = targetIdx > 0 ? box.querySelector('.doc-q[data-idx="' + targetIdx + '"]') : null;
+      if (targetEl) {
+        var top = targetEl.getBoundingClientRect().top + (window.pageYOffset || document.documentElement.scrollTop || 0);
+        scrollInstant(top - 16);
+      } else {
+        scrollInstant(0);
       }
-      scrollInstant(0);
     }
+    watchDocFoot(foot);
   }
 
   function browseVisibleIndex() {
@@ -2419,10 +2451,12 @@
       } else {
         $('browseDoc').classList.add('hidden');
         $('docTopBtn').classList.add('hidden');
+        watchDocFoot(null);
       }
     } else {
       $('browseDoc').classList.add('hidden');
       $('docTopBtn').classList.add('hidden');
+      watchDocFoot(null);
       if (browse.items.length) {
         $('browseQuiz').classList.remove('hidden');
         renderBrowseQuiz(0, false);
@@ -2445,6 +2479,7 @@
   function leaveBrowse() {
     if (browse.seek) browseEndSeek(false);
     browseHideTip();
+    watchDocFoot(null);
     scrollInstant(0);
     show('setup');
   }
